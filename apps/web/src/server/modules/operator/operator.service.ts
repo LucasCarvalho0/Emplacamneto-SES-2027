@@ -1,0 +1,151 @@
+import { BadRequestException, ConflictException, NotFoundException } from '../../common/http-errors';
+import { Prisma } from '@prisma/client';
+import type { Category } from '@sese/shared';
+import { PrismaService } from '../../common/prisma.service';
+import { AuditService } from '../../common/audit.service';
+import { LocationRulesService } from '../../common/location-rules.service';
+import type { AuthUser } from '../../common/auth.types';
+
+export class OperatorService {
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly locations: LocationRulesService) {}
+
+  private myLines(userId: string) {
+    return this.prisma.workOrderVehicle.findMany({
+      where: { status: { not: 'CANCELLED' }, workOrder: { status: 'OPEN' }, assignments: { some: { status: 'ACTIVE', operatorAssignment: { operatorId: userId, status: { in: ['ACTIVE', 'CLOSED'] } } } } },
+      include: { vehicle: true, workOrder: { select: { code: true } }, assignments: { where: { status: 'ACTIVE' }, include: { operatorAssignment: true } } },
+    });
+  }
+
+  async summary(user: AuthUser) {
+    const lines = await this.myLines(user.id);
+    const assignments = await this.prisma.operatorAssignment.findMany({
+      where: { operatorId: user.id, status: { in: ['ACTIVE', 'CLOSED'] }, workOrder: { status: 'OPEN' } },
+      include: { workOrder: { select: { code: true } }, vehicleAssignments: { where: { status: 'ACTIVE' }, include: { workOrderVehicle: { select: { status: true, platePreparationStatus: true, plate: true, currentLocation: true, vehicle: { select: { vin: true } } } } } } },
+    });
+    const total = lines.length;
+    const completed = lines.filter((l) => l.status === 'COMPLETED').length;
+    return {
+      operator: { name: user.name, registrationNumber: user.registrationNumber },
+      vinMode: process.env.VIN_MODE === 'LOOSE' ? 'LOOSE' : 'STRICT',
+      date: new Date().toISOString(),
+      total, completed, pending: total - completed,
+      inProgress: lines.filter((l) => l.status === 'IN_PROGRESS').length,
+      outOfSlot: lines.filter((l) => l.status === 'OUT_OF_SLOT').length,
+      percent: total ? Math.round((completed / total) * 100) : 0,
+      platePreparationComplete: assignments.filter((a) => a.status === 'ACTIVE').every((a) => !!a.platePreparationClosedAt),
+      assignments: assignments.map((a) => {
+        const assignedLines = a.vehicleAssignments.map((v) => v.workOrderVehicle).filter((l) => l.status !== 'CANCELLED' && l.status !== 'COMPLETED');
+        const found = assignedLines.filter((l) => l.platePreparationStatus === 'FOUND').length;
+        const notFound = assignedLines.filter((l) => l.platePreparationStatus === 'NOT_FOUND').length;
+        return { id: a.id, workOrderId: a.workOrderId, code: a.workOrder.code, category: a.category, status: a.status, platePreparationClosedAt: a.platePreparationClosedAt, plateTotal: assignedLines.length, plateFound: found, plateNotFound: notFound, plateRemaining: assignedLines.length - found };
+      }),
+    };
+  }
+
+  /** Lista na ordem de rota (interno -> externo, natural). Concluídos vão para o fim. */
+  async vehicles(user: AuthUser, q?: string) {
+    const cmp = await this.locations.comparator();
+    const needle = (q ?? '').trim().toUpperCase().replace(/\s+/g, '');
+    const lines = (await this.myLines(user.id)).filter((l) => !needle || l.vehicle.vin.includes(needle) || l.plate.includes(needle) || l.currentLocation.includes(needle));
+    return lines
+      .sort((a, b) => Number(a.status === 'COMPLETED') - Number(b.status === 'COMPLETED') || cmp(a.currentLocation, b.currentLocation) || a.plate.localeCompare(b.plate, 'pt-BR') || a.sequence - b.sequence)
+      .map((l) => ({ id: l.id, vin: l.vehicle.vin, plate: l.plate, model: l.vehicle.model, color: l.vehicle.color, client: l.client, location: l.currentLocation, category: l.category, status: l.status, workOrderId: l.workOrderId, workOrder: l.workOrder.code, platePreparationStatus: l.platePreparationStatus, platePreparedAt: l.platePreparedAt, operatorAssignmentId: l.assignments[0]?.operatorAssignment.id }));
+  }
+
+  /** Registra a busca física da placa atribuída ao operador e preserva a trilha no audit log. */
+  async markPlatePreparation(user: AuthUser, workOrderVehicleId: string, status: 'FOUND' | 'NOT_FOUND') {
+    return this.prisma.critical(async (tx) => {
+      const line = await tx.workOrderVehicle.findUnique({
+        where: { id: workOrderVehicleId },
+        include: { workOrder: true, assignments: { where: { status: 'ACTIVE' }, include: { operatorAssignment: true } } },
+      });
+      if (!line) throw new NotFoundException('Placa da OS não encontrada');
+      const assignment = line.assignments[0]?.operatorAssignment;
+      if (!assignment || assignment.operatorId !== user.id || assignment.status !== 'ACTIVE') throw new ConflictException('Esta placa não está atribuída a você');
+      if (line.workOrder.status !== 'OPEN') throw new ConflictException('OS encerrada');
+      if (line.status === 'IN_PROGRESS' || line.status === 'COMPLETED' || line.status === 'CANCELLED') throw new ConflictException('A separação da placa deve ocorrer antes do início do emplacamento');
+      if (line.platePreparationStatus === 'FOUND' && status === 'NOT_FOUND') throw new ConflictException('Esta placa já foi confirmada como encontrada');
+      if (line.platePreparationStatus === status) return { ok: true, status, unchanged: true };
+
+      const now = new Date();
+      await tx.workOrderVehicle.update({ where: { id: line.id }, data: { platePreparationStatus: status, platePreparedAt: now, platePreparedById: user.id } });
+      await this.audit.log({ userId: user.id, action: status === 'FOUND' ? 'PLATE_FOUND' : 'PLATE_NOT_FOUND', entity: 'WorkOrderVehicle', entityId: line.id, previousData: { platePreparationStatus: line.platePreparationStatus }, newData: { platePreparationStatus: status, plate: line.plate, workOrder: line.workOrder.code } }, tx);
+      return { ok: true, status };
+    });
+  }
+
+  /** Fecha a separação somente quando todas as placas daquela OS/categoria foram encontradas. */
+  async closePlatePreparation(user: AuthUser, workOrderId: string, category: Category) {
+    return this.prisma.critical(async (tx) => {
+      const assignment = await tx.operatorAssignment.findUnique({
+        where: { workOrderId_operatorId_category: { workOrderId, operatorId: user.id, category } },
+        include: { workOrder: true, vehicleAssignments: { where: { status: 'ACTIVE' }, include: { workOrderVehicle: { include: { vehicle: true } } } } },
+      });
+      if (!assignment || assignment.status !== 'ACTIVE') throw new NotFoundException('Atribuição ativa não encontrada');
+      if (assignment.workOrder.status !== 'OPEN') throw new ConflictException('OS encerrada');
+      if (assignment.platePreparationClosedAt) return { ok: true, alreadyClosed: true, closedAt: assignment.platePreparationClosedAt };
+
+      const lines = assignment.vehicleAssignments.map((v) => v.workOrderVehicle).filter((l) => l.status !== 'CANCELLED' && l.status !== 'COMPLETED');
+      const missing = lines.filter((l) => l.platePreparationStatus !== 'FOUND');
+      if (missing.length) throw new ConflictException({ message: `Ainda faltam localizar ${missing.length} placa(s).`, plates: missing.map((l) => ({ plate: l.plate, vin: l.vehicle.vin, location: l.currentLocation, status: l.platePreparationStatus })) });
+
+      const closedAt = new Date();
+      await tx.operatorAssignment.update({ where: { id: assignment.id }, data: { platePreparationClosedAt: closedAt } });
+      await this.audit.log({ userId: user.id, action: 'PLATE_PREPARATION_CLOSED', entity: 'OperatorAssignment', entityId: assignment.id, newData: { workOrderId, category, total: lines.length, closedAt } }, tx);
+      return { ok: true, closedAt };
+    });
+  }
+
+  async reportOutOfSlot(user: AuthUser, workOrderVehicleId: string, note?: string) {
+    return this.prisma.critical(async (tx) => {
+      const line = await tx.workOrderVehicle.findUnique({ where: { id: workOrderVehicleId }, include: { workOrder: true, assignments: { where: { status: 'ACTIVE' }, include: { operatorAssignment: true } } } });
+      if (!line) throw new NotFoundException('Veículo não encontrado');
+      if (line.assignments[0]?.operatorAssignment.operatorId !== user.id) throw new ConflictException('VEÍCULO NÃO ATRIBUÍDO A VOCÊ');
+      if (line.workOrder.status !== 'OPEN') throw new ConflictException('OS encerrada');
+      if (line.status === 'OUT_OF_SLOT') return { ok: true, alreadyReported: true }; // idempotente
+      if (line.status !== 'ASSIGNED') throw new ConflictException(`Não é possível informar fora de vaga com o veículo em status ${line.status}`);
+      const claimed = await tx.workOrderVehicle.updateMany({ where: { id: line.id, status: 'ASSIGNED', version: line.version }, data: { status: 'OUT_OF_SLOT', version: { increment: 1 } } });
+      if (claimed.count !== 1) throw new ConflictException('O veículo foi alterado neste instante. Atualize a lista.');
+      const occ = await tx.outOfSlotOccurrence.create({
+        data: { workOrderVehicleId: line.id, vehicleId: line.vehicleId, workOrderId: line.workOrderId, operatorId: user.id, originalLocation: line.currentLocation, reason: note || 'Veículo não encontrado na vaga informada' },
+      });
+      await this.audit.log({ userId: user.id, action: 'OUT_OF_SLOT_REPORTED', entity: 'OutOfSlotOccurrence', entityId: occ.id, newData: { workOrderVehicleId: line.id, location: line.currentLocation } }, tx);
+      return { ok: true, occurrenceId: occ.id };
+    });
+  }
+
+  /** ENCERRAR SERVIÇO: só se tudo concluído; gera registro imutável (trigger no banco). */
+  async closeService(user: AuthUser, workOrderId: string, category: Category) {
+    const oa = await this.prisma.operatorAssignment.findUnique({ where: { workOrderId_operatorId_category: { workOrderId, operatorId: user.id, category } }, include: { closure: true } });
+    if (!oa) throw new NotFoundException('Você não possui atribuição nesta OS/categoria');
+    if (oa.closure) return { ok: true, alreadyClosed: true, closure: oa.closure };
+
+    const lines = await this.prisma.workOrderVehicle.findMany({
+      where: { workOrderId, category, assignments: { some: { status: 'ACTIVE', operatorAssignmentId: oa.id } } },
+      include: { vehicle: true, service: true, occurrences: { where: { status: 'OPEN' } } },
+    });
+    const pendencies = lines.filter((l) => l.status !== 'COMPLETED' && l.status !== 'CANCELLED').map((l) => ({
+      vin: l.vehicle.vin, plate: l.plate, location: l.currentLocation, status: l.status,
+      reason: l.status === 'OUT_OF_SLOT' ? 'Fora de vaga aguardando o administrativo' : l.status === 'IN_PROGRESS' ? 'Serviço em andamento' : 'Pendente',
+    }));
+    if (pendencies.length) throw new ConflictException({ message: 'Existem pendências. Não é possível encerrar.', pendencies });
+
+    const done = lines.filter((l) => l.status === 'COMPLETED');
+    return this.prisma.critical(async (tx) => {
+      const closing = await tx.operatorAssignment.updateMany({ where: { id: oa.id, status: 'ACTIVE' }, data: { status: 'CLOSED' } });
+      if (closing.count !== 1) throw new ConflictException('Serviço já encerrado');
+      const started = done.map((l) => l.service?.startedAt).filter(Boolean) as Date[];
+      const first = started.length ? new Date(Math.min(...started.map((d) => d.getTime()))) : null;
+      const now = new Date();
+      const closure = await tx.serviceClosure.create({
+        data: { operatorAssignmentId: oa.id, workOrderId, operatorId: user.id, category, totalAssigned: lines.length, totalCompleted: done.length, firstStartedAt: first, closedAt: now, durationSeconds: first ? Math.round((now.getTime() - first.getTime()) / 1000) : 0 },
+      });
+      // fecha a OS se nada mais estiver ativo
+      const remaining = await tx.workOrderVehicle.count({ where: { workOrderId, status: { notIn: ['COMPLETED', 'CANCELLED'] } } });
+      const activeAssignments = await tx.operatorAssignment.count({ where: { workOrderId, status: 'ACTIVE' } });
+      if (remaining === 0 && activeAssignments === 0) await tx.workOrder.update({ where: { id: workOrderId }, data: { status: 'CLOSED', closedAt: now } });
+      await this.audit.log({ userId: user.id, action: 'SERVICE_CLOSED', entity: 'ServiceClosure', entityId: closure.id, newData: closure as unknown as Prisma.InputJsonValue }, tx);
+      return { ok: true, closure };
+    });
+  }
+}

@@ -1,0 +1,36 @@
+export const ROLES = ['ADMIN', 'OPERATOR'] as const;
+export type Role = (typeof ROLES)[number];
+
+export const CATEGORIES = ['RETIRA_CHAVE', 'NAO_RETIRA_CHAVE'] as const;
+export type Category = (typeof CATEGORIES)[number];
+export const CATEGORY_LABEL: Record<Category, string> = {
+  RETIRA_CHAVE: 'RETIRA CHAVE',
+  NAO_RETIRA_CHAVE: 'NÃO RETIRA CHAVE',
+};
+
+export const VEHICLE_STATUSES = [
+  'IMPORTED', 'PENDING', 'ASSIGNED', 'IN_PROGRESS',
+  'OUT_OF_SLOT', 'COMPLETED', 'CANCELLED', 'BLOCKED',
+] as const;
+export type VehicleStatus = (typeof VEHICLE_STATUSES)[number];
+
+export type Zone = 'INTERNAL' | 'EXTERNAL' | 'UNCLASSIFIED';
+
+/** Mensagens exibidas ao operador (texto exato definido nas regras de negócio). */
+export const SCAN_MESSAGES = {
+  NOT_FOUND: 'VEÍCULO NÃO ENCONTRADO',
+  NOT_IN_YOUR_WORK_ORDER: 'VEÍCULO NÃO PERTENCE À SUA ORDEM DE SERVIÇO',
+  NOT_ASSIGNED_TO_YOU: 'VEÍCULO NÃO ATRIBUÍDO A VOCÊ',
+  ALREADY_DONE: 'ESTE VEÍCULO JÁ FOI EMPLACADO',
+  CONFLICT: 'IDENTIFICAMOS UMA INCONSISTÊNCIA. PROCURE O ADMINISTRATIVO.',
+  OUT_OF_SLOT: 'VEÍCULO MARCADO FORA DE VAGA. AGUARDE O ADMINISTRATIVO.',
+  STARTED: 'SERVIÇO INICIADO',
+  CONFIRM_FINISH: 'CONFERIDO. CONFIRME A CONCLUSÃO',
+  FINISHED: 'EMPLACAMENTO CONCLUÍDO',
+  NETWORK: 'FALHA DE CONEXÃO. NADA FOI REGISTRADO. TENTE NOVAMENTE.',
+} as const;
+
+export type ScanCode =
+  | 'NOT_FOUND' | 'NOT_IN_YOUR_WORK_ORDER' | 'NOT_ASSIGNED_TO_YOU'
+  | 'ALREADY_DONE' | 'CONFLICT' | 'OUT_OF_SLOT'
+  | 'STARTED' | 'CONFIRM_FINISH' | 'FINISHED';

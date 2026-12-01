@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0b3d91" />
+    <title>Sem conexão · Emplacamento SESÉ</title>
+    <style>
+      * { box-sizing: border-box; }
+      body { min-height: 100vh; margin: 0; display: grid; place-items: center; padding: 24px; background: #f1f5f9; color: #10213d; font-family: Arial, sans-serif; }
+      main { width: min(100%, 420px); padding: 28px; border: 4px solid #0b3d91; border-radius: 20px; background: #fff; text-align: center; }
+      img { width: 84px; height: 84px; }
+      h1 { margin: 18px 0 8px; color: #0b3d91; font-size: 24px; }
+      p { line-height: 1.5; }
+      button { min-height: 48px; margin-top: 12px; padding: 0 20px; border: 0; border-radius: 10px; background: #0b3d91; color: white; font-size: 16px; font-weight: 700; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/icons/sese-plate.svg" alt="Emplacamento SESÉ" />
+      <h1>Sem conexão com a internet</h1>
+      <p>Conecte o aparelho à rede e tente novamente. Leituras sem confirmação do servidor não são registradas.</p>
+      <button type="button" onclick="location.reload()">Tentar novamente</button>
+    </main>
+  </body>
+</html>

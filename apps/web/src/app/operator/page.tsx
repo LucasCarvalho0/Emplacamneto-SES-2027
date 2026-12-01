@@ -1,0 +1,287 @@
+'use client';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, CheckCircle2, LogOut, MapPinOff, RefreshCw, ScanLine } from 'lucide-react';
+import { CATEGORY_LABEL, isValidVin, normalizeVin } from '@sese/shared';
+import { api, ApiError } from '@/lib/api';
+import { cn, fmtDate, fmtDateTime } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { StatusBadge } from '@/components/ui/badge';
+import { ErrorNote } from '@/components/page-title';
+import { PwaInstallButton } from '@/components/pwa-install-button';
+
+interface Vehicle { id: string; vin: string; plate: string; model: string; color: string; client: string; location: string; category: string; status: string; workOrderId: string; workOrder: string; operatorAssignmentId?: string; platePreparationStatus: 'PENDING' | 'FOUND' | 'NOT_FOUND'; platePreparedAt?: string | null }
+interface ScanRes { ok: boolean; code: string; message: string; action?: string; vehicle?: Vehicle; info?: { completedAt?: string; operatorName?: string }; pendencies?: any[] }
+type Pending = { kind: 'scan'; vin: string; operationId: string } | { kind: 'complete'; id: string; operationId: string } | null;
+
+export default function OperatorPage() {
+  const router = useRouter();
+  const qc = useQueryClient();
+  const scanRef = useRef<HTMLInputElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const [search, setSearch] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [result, setResult] = useState<ScanRes | null>(null);
+  const [pending, setPending] = useState<Pending>(null);
+  const [oos, setOos] = useState<{ v: Vehicle; note: string; operationId: string } | null>(null);
+  const [closing, setClosing] = useState<{ pendencies?: any[]; message?: string; ok?: boolean } | null>(null);
+
+  const me = useQuery({ queryKey: ['me'], queryFn: () => api<{ user: { role: string } }>('/auth/me') });
+  const summary = useQuery({ queryKey: ['op-summary'], queryFn: () => api<any>('/operator/summary'), refetchInterval: 20_000 });
+  const vehicles = useQuery({ queryKey: ['op-vehicles', search], queryFn: () => api<Vehicle[]>(`/operator/vehicles?q=${encodeURIComponent(search)}`), refetchInterval: 20_000 });
+  const s = summary.data;
+  useEffect(() => { if (me.data && me.data.user.role !== 'OPERATOR') router.replace('/admin'); }, [me.data, router]);
+
+  const modalOpen = !!(result || pending || oos || closing);
+  const focusScan = useCallback(() => { if (!modalOpen) scanRef.current?.focus(); }, [modalOpen]);
+  useEffect(() => { focusScan(); }, [focusScan]);
+  useEffect(() => {
+    if (!s?.platePreparationComplete || modalOpen) return;
+    const focus = () => { if (document.visibilityState === 'visible') scanRef.current?.focus(); };
+    focus();
+    document.addEventListener('visibilitychange', focus);
+    return () => document.removeEventListener('visibilitychange', focus);
+  }, [s?.platePreparationComplete, modalOpen]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const refresh = () => { qc.invalidateQueries({ queryKey: ['op-summary'] }); qc.invalidateQueries({ queryKey: ['op-vehicles'] }); };
+  const plateCheck = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: 'FOUND' | 'NOT_FOUND' }) => api(`/operator/vehicles/${id}/plate-preparation`, { method: 'POST', json: { status } }),
+    onSuccess: refresh,
+  });
+  const closePlatePreparation = useMutation({
+    mutationFn: (a: { workOrderId: string; category: string }) => api('/operator/close-plate-preparation', { method: 'POST', json: a }),
+    onSuccess: refresh,
+  });
+  const retryOperatorData = () => { void summary.refetch(); void vehicles.refetch(); };
+  const operatorLoadError = summary.error ?? vehicles.error;
+
+  const call = async (p: NonNullable<Pending>) => {
+    setBusy(true);
+    try {
+      const r = p.kind === 'scan'
+        ? await api<ScanRes>('/operator/scan', { method: 'POST', json: { vin: p.vin, operationId: p.operationId } })
+        : await api<ScanRes>(`/operator/vehicles/${p.id}/complete`, { method: 'POST', json: { operationId: p.operationId } });
+      setPending(null); setResult(r); refresh();
+    } catch (e) {
+      const err = e as ApiError;
+      if (err.status === 0) setPending(p); // sem confirmação do servidor: NADA foi registrado; reenvio usa a MESMA operationId
+      else { setPending(null); setResult({ ok: false, code: 'ERROR', message: err.message.toUpperCase() }); }
+    } finally { setBusy(false); }
+  };
+
+  const submitScan = (raw: string) => {
+    const vin = normalizeVin(raw);
+    if (!vin || busy) return;
+    if (scanRef.current) scanRef.current.value = '';
+    call({ kind: 'scan', vin, operationId: crypto.randomUUID() });
+  };
+  const onScanChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    clearTimeout(timer.current);
+    const v = e.target.value;
+    // Enter é o terminador preferido. O fallback só envia um chassi completo e válido após pausa.
+    if (isValidVin(normalizeVin(v), s?.vinMode ?? 'STRICT')) timer.current = setTimeout(() => submitScan(scanRef.current?.value ?? v), 600);
+  };
+
+  const reportOos = async () => {
+    if (!oos) return;
+    try {
+      await api(`/operator/vehicles/${oos.v.id}/out-of-slot`, { method: 'POST', json: { operationId: oos.operationId, confirmed: true, note: oos.note || undefined } });
+      setOos(null); refresh();
+    } catch (e) { setOos(null); setResult({ ok: false, code: 'ERROR', message: (e as Error).message.toUpperCase() }); }
+  };
+
+  const closeService = async (a: { workOrderId: string; category: string }) => {
+    try { await api('/operator/close-service', { method: 'POST', json: { workOrderId: a.workOrderId, category: a.category } }); setClosing({ ok: true, message: 'SERVIÇO ENCERRADO COM SUCESSO' }); refresh(); }
+    catch (e) { const err = e as ApiError; setClosing({ message: err.message, pendencies: err.body?.pendencies }); }
+  };
+
+  const logout = async () => {
+    if (leaving) return;
+    setLeaving(true);
+    try { await api('/auth/logout', { method: 'POST' }); }
+    finally { router.replace('/'); }
+  };
+
+  const platePreparationAssignments = (s?.assignments ?? []).filter((a: any) => a.status === 'ACTIVE' && !a.platePreparationClosedAt);
+  const preparationGroups = new Map<string, Map<string, Vehicle[]>>();
+  for (const vehicle of vehicles.data ?? []) {
+    if (!vehicle.operatorAssignmentId || !platePreparationAssignments.some((a: any) => a.id === vehicle.operatorAssignmentId) || vehicle.status === 'COMPLETED' || vehicle.status === 'CANCELLED' || vehicle.platePreparationStatus === 'FOUND') continue;
+    const suffix = Number(vehicle.plate.slice(-2));
+    const start = Number.isFinite(suffix) ? Math.floor(suffix / 10) * 10 : -1;
+    const bucket = start < 0 ? 'Sem faixa' : `${String(start).padStart(2, '0')}–${String(start + 9).padStart(2, '0')}`;
+    const byBucket = preparationGroups.get(vehicle.operatorAssignmentId) ?? new Map<string, Vehicle[]>();
+    byBucket.set(bucket, [...(byBucket.get(bucket) ?? []), vehicle]);
+    preparationGroups.set(vehicle.operatorAssignmentId, byBucket);
+  }
+  // The API sends vehicles in route order: patio/internal areas, then BL slots,
+  // natural slot order, and alphabetically by plate within the same slot.
+  const dismiss = () => { setResult(null); setTimeout(() => scanRef.current?.focus(), 50); };
+  const tone = result?.ok ? (result.code === 'CONFIRM_FINISH' ? 'bg-blue-700' : 'bg-emerald-600') : 'bg-red-600';
+
+  return (
+    <div className="mx-auto min-h-screen min-h-[100dvh] w-full max-w-2xl bg-white pb-24">
+      <header className="sticky top-0 z-10 border-b-4 border-brand bg-white p-2 sm:p-3">
+        <div className="flex items-center justify-between">
+          <div className="min-w-0 pr-2"><p className="truncate text-base font-black leading-tight text-brand sm:text-lg">{s?.operator.name ?? '…'}</p><p className="text-[11px] text-muted-foreground sm:text-xs">Matrícula {s?.operator.registrationNumber} · {fmtDate(s?.date)}</p></div>
+          <div className="flex shrink-0 items-center gap-1.5"><PwaInstallButton /><Button type="button" variant="outline" size="sm" className="h-9 shrink-0 border-red-200 px-2 text-red-700 hover:bg-red-50 sm:px-3" disabled={leaving} onClick={logout}><LogOut className="h-4 w-4" />{leaving ? 'Saindo…' : 'Sair'}</Button></div>
+        </div>
+        {s && (<>
+          <div className="mt-2 grid grid-cols-2 gap-1.5 text-center sm:grid-cols-4 sm:gap-2">
+            {([['Total', s.total], ['Feitos', s.completed], ['Pendentes', s.pending], ['Fora', s.outOfSlot]] as const).map(([l, v]) => <div key={l} className="rounded bg-muted p-1"><p className="text-[9px] font-semibold uppercase text-muted-foreground sm:text-[10px]">{l}</p><p className="text-lg font-black sm:text-xl">{v}</p></div>)}
+          </div>
+          <div className="mt-2 h-3 overflow-hidden rounded bg-muted"><div className="h-3 bg-emerald-500 transition-all" style={{ width: `${s.percent}%` }} /></div>
+          <p className="text-right text-xs font-semibold">{s.percent}% concluído · {s.assignments.map((a: any) => CATEGORY_LABEL[a.category as 'RETIRA_CHAVE']).filter((v: string, i: number, arr: string[]) => arr.indexOf(v) === i).join(' / ')}</p>
+        </>)}
+        {s?.platePreparationComplete ? (
+          <div className="mt-2 flex min-w-0 items-center gap-2 rounded-lg border-2 border-dashed border-brand p-2">
+            <ScanLine className="h-5 w-5 shrink-0 text-brand sm:h-6 sm:w-6" />
+            <input ref={scanRef} inputMode="none" autoComplete="off" autoCapitalize="characters" spellCheck={false} aria-label="Leitura do código de barras" placeholder="Aguardando leitura do coletor…"
+              className="w-full min-w-0 bg-transparent text-sm font-semibold tracking-wide outline-none sm:text-base sm:tracking-wider" onChange={onScanChange}
+              onKeyDown={(e) => { if (e.key === 'Enter') { clearTimeout(timer.current); submitScan(e.currentTarget.value); } }} />
+          </div>
+        ) : s ? (
+          <div className="mt-2 rounded-lg bg-amber-50 p-2 text-center text-xs font-semibold text-amber-800 sm:text-sm">Separe e confirme as placas da OS antes de iniciar o emplacamento.</div>
+        ) : (
+          <div className="mt-2 rounded-lg bg-muted p-2 text-center text-xs text-muted-foreground">Carregando dados das ordens…</div>
+        )}
+      </header>
+
+      <div className="p-2 sm:p-3">
+        {operatorLoadError && <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3" role="alert"><ErrorNote error={operatorLoadError} /><Button type="button" variant="outline" size="sm" className="mt-2" onClick={retryOperatorData}>Tentar carregar novamente</Button></div>}
+        {summary.isError ? null : s && !s.platePreparationComplete ? (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-brand/20 bg-blue-50 p-3 sm:p-4">
+              <h2 className="text-lg font-black text-brand">1. Separar placas</h2>
+              <p className="mt-1 text-sm text-slate-700">Procure cada placa na faixa dos dois últimos números. Dentro da faixa, a lista segue a rota por vaga: pátio, depois BLs; placas da mesma vaga ficam em ordem alfabética. Confirme quando encontrar; as confirmadas saem da lista.</p>
+            </div>
+            <Input placeholder="Pesquisar placa, chassi ou vaga" value={search} onChange={(e) => setSearch(e.target.value)} />
+            {platePreparationAssignments.map((a: any) => {
+              const groups = preparationGroups.get(a.id);
+              return (
+                <section key={a.id} className="overflow-hidden rounded-xl border border-border bg-white shadow-sm">
+                  <div className="border-b bg-muted p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div><h3 className="font-bold text-brand">OS {a.code}</h3><p className="text-xs text-muted-foreground">{CATEGORY_LABEL[a.category as 'RETIRA_CHAVE']}</p></div>
+                      <p className="text-sm font-bold">{a.plateFound} de {a.plateTotal} encontradas</p>
+                    </div>
+                    <div className="mt-2 h-2 overflow-hidden rounded bg-white"><div className="h-full bg-emerald-500 transition-all" style={{ width: `${a.plateTotal ? (a.plateFound / a.plateTotal) * 100 : 0}%` }} /></div>
+                    {!!a.plateNotFound && <p className="mt-2 text-xs font-semibold text-red-700">{a.plateNotFound} placa(s) ainda não localizada(s). A separação não pode ser concluída.</p>}
+                  </div>
+                  <div className="space-y-3 p-3">
+                    {[...(groups?.entries() ?? [])].sort(([a], [b]) => a.localeCompare(b, 'pt-BR', { numeric: true })).map(([bucket, plates]) => (
+                      <div key={bucket} className="overflow-hidden rounded-lg border">
+                        <h4 className="bg-slate-100 px-3 py-2 text-sm font-bold">FAIXA {bucket}</h4>
+                        <ul className="divide-y">
+                          {plates.map((v) => (
+                            <li key={v.id} className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between">
+                              <div className="min-w-0"><p className="text-2xl font-black tracking-wider text-brand">{v.plate}</p><p className="font-mono text-xs text-muted-foreground">{v.vin} · Vaga {v.location}</p>{v.platePreparationStatus === 'NOT_FOUND' && <p className="mt-1 text-xs font-bold text-red-700">Ainda não localizada</p>}</div>
+                              <div className="grid grid-cols-1 gap-2 sm:w-auto sm:grid-cols-2">
+                                <Button type="button" size="sm" disabled={plateCheck.isPending} onClick={() => plateCheck.mutate({ id: v.id, status: 'FOUND' })}>{v.platePreparationStatus === 'NOT_FOUND' ? 'ENCONTREI DEPOIS' : 'ENCONTREI A PLACA'}</Button>
+                                {v.platePreparationStatus !== 'NOT_FOUND' && <Button type="button" size="sm" variant="outline" disabled={plateCheck.isPending} onClick={() => plateCheck.mutate({ id: v.id, status: 'NOT_FOUND' })}>NÃO ENCONTREI</Button>}
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                    {a.plateRemaining > 0 && !groups && <p className="py-4 text-center text-sm text-muted-foreground">Nenhuma placa pendente neste filtro.</p>}
+                    <Button type="button" size="lg" variant="success" className="w-full" disabled={a.plateRemaining > 0 || closePlatePreparation.isPending} onClick={() => closePlatePreparation.mutate({ workOrderId: a.workOrderId, category: a.category })}>
+                      {closePlatePreparation.isPending ? 'CONFIRMANDO…' : 'CONCLUIR SEPARAÇÃO DAS PLACAS'}
+                    </Button>
+                    <ErrorNote error={plateCheck.error ?? closePlatePreparation.error} />
+                  </div>
+                </section>
+              );
+            })}
+            {platePreparationAssignments.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">Carregando as placas das suas ordens…</p>}
+          </div>
+        ) : !s && summary.isLoading ? (
+          <p className="py-8 text-center text-sm text-muted-foreground">Carregando suas ordens…</p>
+        ) : !s ? (
+          <p className="py-8 text-center text-sm text-muted-foreground">Não foi possível carregar as ordens. Tente novamente.</p>
+        ) : (
+          <>
+            <Input placeholder="Pesquisar chassi, placa ou vaga" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <ul className="mt-3 space-y-3">
+              {(vehicles.data ?? []).map((v, i) => (
+                <li key={v.id} className={cn('rounded-xl border-2 p-3', v.status === 'COMPLETED' ? 'border-emerald-200 bg-emerald-50/40 opacity-70' : v.status === 'IN_PROGRESS' ? 'border-amber-400 bg-amber-50' : v.status === 'OUT_OF_SLOT' ? 'border-orange-400 bg-orange-50' : 'border-border')}>
+                  <div className="flex min-w-0 items-start justify-between gap-2">
+                    <div className="min-w-0"><p className="text-[11px] text-muted-foreground sm:text-xs">#{i + 1} · VAGA</p><p className="break-all text-2xl font-black text-brand sm:text-3xl">{v.location}</p></div>
+                    <div className="shrink-0 text-right"><StatusBadge status={v.status} /><p className="mt-1 text-xl font-black tracking-wider sm:text-2xl sm:tracking-widest">{v.plate}</p></div>
+                  </div>
+                  <p className="mt-1 font-mono text-sm font-semibold">{v.vin}</p>
+                  <p className="break-words text-sm">{v.model} · {v.color} · {v.client}</p>
+                  <p className="text-[11px] uppercase text-muted-foreground">{CATEGORY_LABEL[v.category as 'RETIRA_CHAVE']}</p>
+                  {v.status === 'ASSIGNED' && <Button variant="outline" size="lg" className="mt-2 w-full border-orange-500 text-orange-700 hover:bg-orange-50" onClick={() => setOos({ v, note: '', operationId: crypto.randomUUID() })}><MapPinOff className="h-5 w-5" /> INFORMAR FORA DE VAGA</Button>}
+                </li>
+              ))}
+              {vehicles.data?.length === 0 && !vehicles.isError && <p className="py-8 text-center text-muted-foreground">Nenhum veículo atribuído a você.</p>}
+            </ul>
+            {s.assignments.filter((a: any) => a.status === 'ACTIVE').map((a: any) => (
+              <Button key={a.workOrderId + a.category} size="lg" variant="success" className="mt-4 w-full" onClick={() => closeService(a)}>ENCERRAR SERVIÇO — {CATEGORY_LABEL[a.category as 'RETIRA_CHAVE']}</Button>
+            ))}
+          </>
+        )}
+      </div>
+
+      {/* Resultado da leitura */}
+      {result && (
+        <div className={cn('fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 overflow-y-auto p-4 text-center text-white sm:gap-4 sm:p-6', tone)} role="alertdialog" aria-live="assertive">
+          {result.ok ? <CheckCircle2 className="h-14 w-14 shrink-0 sm:h-20 sm:w-20" /> : <AlertTriangle className="h-14 w-14 shrink-0 sm:h-20 sm:w-20" />}
+          <p className="text-2xl font-black leading-tight sm:text-3xl">{result.message}</p>
+          {result.vehicle && (
+            <div className="w-full max-w-md rounded-xl bg-white/15 p-4 text-left">
+              <p className="text-sm opacity-80">VAGA</p><p className="break-all text-3xl font-black sm:text-4xl">{result.vehicle.location}</p>
+              <p className="mt-2 text-sm opacity-80">PLACA ESPERADA</p><p className="text-4xl font-black tracking-wider sm:text-5xl sm:tracking-widest">{result.vehicle.plate}</p>
+              <p className="mt-2 font-mono text-sm">{result.vehicle.vin}</p>
+              <p className="text-lg font-semibold">{result.vehicle.model} · {result.vehicle.color}</p>
+              <p className="text-xs uppercase opacity-80">{CATEGORY_LABEL[result.vehicle.category as 'RETIRA_CHAVE']}</p>
+            </div>
+          )}
+          {result.info && <p className="text-lg">{result.info.completedAt && `Em ${fmtDateTime(result.info.completedAt)}`}{result.info.operatorName && ` por ${result.info.operatorName}`}</p>}
+          {result.code === 'CONFIRM_FINISH' && result.vehicle && (
+            <Button size="lg" className="h-20 w-full max-w-md bg-white text-2xl text-blue-800 hover:bg-white/90" disabled={busy} onClick={() => { const id = result.vehicle!.id; setResult(null); call({ kind: 'complete', id, operationId: crypto.randomUUID() }); }}>CONFIRMAR CONCLUSÃO</Button>
+          )}
+          <Button size="lg" variant="ghost" className="text-white hover:bg-white/20" onClick={dismiss}>{result.code === 'CONFIRM_FINISH' ? 'Cancelar' : 'OK'}</Button>
+        </div>
+      )}
+
+      {/* Falha de conexão: nada foi registrado; reenvio seguro com a mesma operationId */}
+      {pending && (
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 overflow-y-auto bg-slate-800 p-4 text-center text-white sm:p-6" role="alertdialog">
+          <AlertTriangle className="h-16 w-16 text-amber-400" />
+          <p className="text-xl font-black sm:text-2xl">FALHA DE CONEXÃO. NADA FOI REGISTRADO.</p>
+          <p>Verifique o sinal e tente novamente. A leitura será enviada uma única vez.</p>
+          <Button size="lg" className="h-16 w-full max-w-sm bg-amber-500 text-xl text-black hover:bg-amber-400" disabled={busy} onClick={() => call(pending)}><RefreshCw className="h-5 w-5" /> TENTAR NOVAMENTE</Button>
+          <Button variant="ghost" className="text-white" onClick={() => { setPending(null); focusScan(); }}>Cancelar leitura</Button>
+        </div>
+      )}
+
+      {oos && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center" role="dialog">
+          <div className="max-h-[90dvh] w-full max-w-md space-y-3 overflow-y-auto rounded-xl bg-white p-4">
+            <h2 className="text-xl font-black text-orange-700">Confirmar veículo fora de vaga</h2>
+            <p>Vaga informada na OS: <b className="text-2xl">{oos.v.location}</b></p>
+            <p className="font-mono text-sm">{oos.v.vin} · {oos.v.plate}</p>
+            <Input placeholder="Observação (opcional)" value={oos.note} onChange={(e) => setOos({ ...oos, note: e.target.value })} maxLength={500} />
+            <Button size="lg" variant="danger" className="w-full" onClick={reportOos}>CONFIRMAR: NÃO ENCONTREI O VEÍCULO</Button>
+            <Button size="lg" variant="ghost" className="w-full" onClick={() => setOos(null)}>Voltar</Button>
+          </div>
+        </div>
+      )}
+
+      {closing && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3" role="dialog">
+          <div className="max-h-[85vh] w-full max-w-md space-y-3 overflow-auto rounded-xl bg-white p-4">
+            <h2 className={cn('text-xl font-black', closing.ok ? 'text-emerald-700' : 'text-red-700')}>{closing.message}</h2>
+            {closing.pendencies?.map((p, i) => <div key={i} className="rounded border p-2 text-sm"><b>{p.location}</b> · {p.plate} · <span className="font-mono text-xs">{p.vin}</span><br />{p.reason}</div>)}
+            <Button size="lg" className="w-full" onClick={() => setClosing(null)}>OK</Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

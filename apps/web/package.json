@@ -1,0 +1,42 @@
+{
+  "name": "@sese/web",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "node --env-file=../../.env ../../node_modules/next/dist/bin/next dev -p 3000",
+    "build": "next build",
+    "start": "node --env-file=../../.env ../../node_modules/next/dist/bin/next start -p 3000",
+    "lint": "next lint"
+  },
+  "dependencies": {
+    "@hookform/resolvers": "3.9.1",
+    "@prisma/client": "5.22.0",
+    "@radix-ui/react-slot": "1.1.0",
+    "@sese/shared": "*",
+    "@tanstack/react-query": "5.59.16",
+    "bcryptjs": "2.4.3",
+    "class-variance-authority": "0.7.0",
+    "clsx": "2.1.1",
+    "iconv-lite": "0.6.3",
+    "lucide-react": "0.454.0",
+    "next": "14.2.18",
+    "pdfkit": "0.15.1",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "react-hook-form": "7.53.2",
+    "recharts": "2.13.3",
+    "tailwind-merge": "2.5.4",
+    "xlsx": "0.18.5",
+    "zod": "3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "20.17.6",
+    "@types/pdfkit": "0.13.6",
+    "@types/react": "18.3.12",
+    "@types/react-dom": "18.3.1",
+    "autoprefixer": "10.4.20",
+    "postcss": "8.4.47",
+    "tailwindcss": "3.4.14",
+    "typescript": "5.6.3"
+  }
+}

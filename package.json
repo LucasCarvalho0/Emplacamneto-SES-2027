@@ -1,0 +1,27 @@
+{
+  "name": "emplacamento-sese",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "npm run dev -w @sese/web",
+    "build:shared": "npm run build -w @sese/shared",
+    "postinstall": "npm run build:shared && prisma generate",
+    "dev:web": "npm run dev -w @sese/web",
+    "build": "npm run build:shared && prisma generate && npm run build -w @sese/web",
+    "test": "npm run test -w @sese/shared",
+    "db:init": "prisma migrate deploy",
+    "db:migrate": "prisma migrate deploy",
+    "db:seed": "node --env-file=.env --import tsx prisma/seed.ts"
+  },
+  "prisma": { "schema": "prisma/schema.prisma" },
+  "devDependencies": {
+    "prisma": "5.22.0",
+    "tsx": "4.19.2"
+  },
+  "dependencies": {
+    "@prisma/client": "5.22.0",
+    "bcryptjs": "2.4.3"
+  },
+  "engines": { "node": ">=20.6" }
+}
