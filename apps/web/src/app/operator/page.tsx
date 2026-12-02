@@ -2,8 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, CheckCircle2, LogOut, MapPinOff, RefreshCw, ScanLine } from 'lucide-react';
-import { CATEGORY_LABEL, isValidVin, normalizeVin } from '@sese/shared';
+import { AlertTriangle, CheckCircle2, LogOut, MapPinOff, RefreshCw, ScanLine, Search } from 'lucide-react';
+import { CATEGORY_LABEL, normalizeVin } from '@sese/shared';
 import { api, ApiError } from '@/lib/api';
 import { cn, fmtDate, fmtDateTime } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -20,8 +20,8 @@ export default function OperatorPage() {
   const router = useRouter();
   const qc = useQueryClient();
   const scanRef = useRef<HTMLInputElement>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>();
   const [search, setSearch] = useState('');
+  const [scanValue, setScanValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [result, setResult] = useState<ScanRes | null>(null);
@@ -37,7 +37,6 @@ export default function OperatorPage() {
 
   const modalOpen = !!(result || pending || oos || closing);
   const focusScan = useCallback(() => { if (!modalOpen) scanRef.current?.focus(); }, [modalOpen]);
-  useEffect(() => { focusScan(); }, [focusScan]);
   useEffect(() => {
     if (!s?.platePreparationComplete || modalOpen) return;
     const focus = () => { if (document.visibilityState === 'visible') scanRef.current?.focus(); };
@@ -45,7 +44,6 @@ export default function OperatorPage() {
     document.addEventListener('visibilitychange', focus);
     return () => document.removeEventListener('visibilitychange', focus);
   }, [s?.platePreparationComplete, modalOpen]);
-  useEffect(() => () => clearTimeout(timer.current), []);
   const refresh = () => { qc.invalidateQueries({ queryKey: ['op-summary'] }); qc.invalidateQueries({ queryKey: ['op-vehicles'] }); };
   const plateCheck = useMutation({
     mutationFn: ({ id, status }: { id: string; status: 'FOUND' | 'NOT_FOUND' }) => api(`/operator/vehicles/${id}/plate-preparation`, { method: 'POST', json: { status } }),
@@ -75,16 +73,9 @@ export default function OperatorPage() {
   const submitScan = (raw: string) => {
     const vin = normalizeVin(raw);
     if (!vin || busy) return;
-    if (scanRef.current) scanRef.current.value = '';
+    setScanValue('');
     call({ kind: 'scan', vin, operationId: crypto.randomUUID() });
   };
-  const onScanChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    clearTimeout(timer.current);
-    const v = e.target.value;
-    // Enter é o terminador preferido. O fallback só envia um chassi completo e válido após pausa.
-    if (isValidVin(normalizeVin(v), s?.vinMode ?? 'STRICT')) timer.current = setTimeout(() => submitScan(scanRef.current?.value ?? v), 600);
-  };
-
   const reportOos = async () => {
     if (!oos) return;
     try {
@@ -136,11 +127,15 @@ export default function OperatorPage() {
           <p className="text-right text-xs font-semibold">{s.percent}% concluído · {s.assignments.map((a: any) => CATEGORY_LABEL[a.category as 'RETIRA_CHAVE']).filter((v: string, i: number, arr: string[]) => arr.indexOf(v) === i).join(' / ')}</p>
         </>)}
         {s?.platePreparationComplete ? (
-          <div className="mt-2 flex min-w-0 items-center gap-2 rounded-lg border-2 border-dashed border-brand p-2">
-            <ScanLine className="h-5 w-5 shrink-0 text-brand sm:h-6 sm:w-6" />
-            <input ref={scanRef} inputMode="none" autoComplete="off" autoCapitalize="characters" spellCheck={false} aria-label="Leitura do código de barras" placeholder="Aguardando leitura do coletor…"
-              className="w-full min-w-0 bg-transparent text-sm font-semibold tracking-wide outline-none sm:text-base sm:tracking-wider" onChange={onScanChange}
-              onKeyDown={(e) => { if (e.key === 'Enter') { clearTimeout(timer.current); submitScan(e.currentTarget.value); } }} />
+          <div className="mt-3 rounded-xl border border-border bg-white p-3 shadow-sm sm:p-4">
+            <h2 className="text-base font-black text-brand sm:text-lg">Consultar chassi do emplacamento</h2>
+            <form className="mt-3 flex min-h-14 min-w-0 items-stretch overflow-hidden rounded-xl border-2 border-brand" onSubmit={(e) => { e.preventDefault(); submitScan(scanValue); }}>
+              <ScanLine className="mx-3 h-5 w-5 shrink-0 self-center text-brand sm:mx-4 sm:h-6 sm:w-6" />
+              <input ref={scanRef} value={scanValue} onChange={(e) => setScanValue(e.target.value)} inputMode="text" autoComplete="off" autoCapitalize="characters" spellCheck={false} aria-label="Ler chassi (VIN)" placeholder="Ler o chassi (VIN)"
+                className="min-w-0 flex-1 bg-transparent py-3 text-base font-semibold tracking-wide outline-none sm:text-lg sm:tracking-wider" />
+              <Button type="submit" disabled={busy || !normalizeVin(scanValue)} className="h-auto min-h-14 min-w-[6.5rem] shrink-0 items-center justify-center rounded-l-none rounded-r-[0.6rem] px-3 sm:min-w-[8rem] sm:px-6"><Search className="h-5 w-5" /><span>Buscar</span></Button>
+            </form>
+            <p className="mt-2 text-xs text-muted-foreground">Leia ou digite o VIN e toque em Buscar para conferir se o veiculo esta na sua OS.</p>
           </div>
         ) : s ? (
           <div className="mt-2 rounded-lg bg-amber-50 p-2 text-center text-xs font-semibold text-amber-800 sm:text-sm">Separe e confirme as placas da OS antes de iniciar o emplacamento.</div>

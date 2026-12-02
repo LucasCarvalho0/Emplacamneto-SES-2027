@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3, ClipboardList, FileSpreadsheet, History, LayoutDashboard, LogOut, MapPinOff, Menu, Search, Settings, Share2, Users } from 'lucide-react';
+import { BarChart3, ClipboardList, FileSpreadsheet, History, LayoutDashboard, LogOut, MapPinOff, Menu, Search, Settings, Share2, Users, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { PlateBanner } from '@/components/plate-banner';
@@ -30,6 +30,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const me = useQuery({ queryKey: ['me'], queryFn: () => api<{ user: { name: string; role: string } }>('/auth/me') });
   useEffect(() => { if (me.data && me.data.user.role !== 'ADMIN') router.replace('/operator'); }, [me.data, router]);
   useEffect(() => setOpen(false), [path]);
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = previousOverflow; };
+  }, [open]);
   if (!me.data || me.data.user.role !== 'ADMIN') return <p className="p-8 text-sm text-muted-foreground">Carregando…</p>;
 
   const logout = async () => {
@@ -40,11 +46,15 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   };
   return (
     <div className="min-h-screen bg-muted lg:flex">
-      <header className="flex items-center justify-between bg-white p-3 shadow lg:hidden">
-        <button onClick={() => setOpen(!open)} aria-label="Menu" className="rounded p-2 hover:bg-muted"><Menu /></button>
+      <header className="relative z-20 flex items-center justify-between bg-white p-3 shadow lg:hidden">
+        <button onClick={() => setOpen(!open)} aria-label={open ? 'Fechar menu' : 'Abrir menu'} aria-expanded={open} aria-controls="admin-navigation" className="rounded p-2 hover:bg-muted">{open ? <X /> : <Menu />}</button>
         <span className="font-plate text-lg font-black tracking-widest text-brand">EMPLACAMENTO SESÉ</span>
       </header>
-      <aside className={cn('w-72 shrink-0 flex-col border-r border-border bg-white p-4 lg:sticky lg:top-0 lg:flex lg:h-screen', open ? 'flex' : 'hidden')}>
+      {open && <button aria-label="Fechar menu" className="fixed inset-0 z-30 bg-slate-950/40 backdrop-blur-sm lg:hidden" onClick={() => setOpen(false)} />}
+      <aside id="admin-navigation" className={cn('w-72 shrink-0 flex-col border-r border-border bg-white p-4 lg:sticky lg:top-0 lg:flex lg:h-screen', open ? 'fixed inset-y-0 left-0 z-40 flex h-[100dvh] shadow-2xl lg:static lg:z-auto lg:h-screen lg:shadow-none' : 'hidden lg:flex')}>
+        <div className="mb-3 flex items-center justify-end lg:hidden">
+          <button type="button" onClick={() => setOpen(false)} aria-label="Fechar menu" className="rounded p-2 hover:bg-muted"><X /></button>
+        </div>
         <PlateBanner compact className="mb-4 border-4" />
         <nav className="flex-1 space-y-1 overflow-y-auto">
           {NAV.map(({ href, label, icon: Icon }) => (
