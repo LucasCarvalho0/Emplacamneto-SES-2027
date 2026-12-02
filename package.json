@@ -12,7 +12,9 @@
     "test": "npm run test -w @sese/shared",
     "db:init": "prisma migrate deploy",
     "db:migrate": "prisma migrate deploy",
-    "db:seed": "node --env-file=.env --import tsx prisma/seed.ts"
+    "db:seed": "node --env-file=.env --import tsx prisma/seed.ts",
+    "db:seed:vercel": "node --import tsx prisma/seed.ts",
+    "vercel:build": "node scripts/vercel-build.mjs"
   },
   "prisma": { "schema": "prisma/schema.prisma" },
   "devDependencies": {
