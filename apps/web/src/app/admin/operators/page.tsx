@@ -92,13 +92,35 @@ export default function OperatorsPage() {
             </form>
           </CardContent>
         </Card>
-        <Card className="xl:col-span-2">
+        <Card className="min-w-0 overflow-hidden xl:col-span-2">
           <CardHeader>Cadastros</CardHeader>
-          <Table><thead><tr><Th>Nome</Th><Th>Perfil</Th><Th>Matrícula / e-mail</Th><Th>Último acesso</Th><Th>Situação</Th><Th /></tr></thead>
-            <tbody>{(users.data ?? []).map((u) => (
-              <tr key={u.id}><Td>{u.name}</Td><Td>{u.role === 'ADMIN' ? 'Administrativo' : 'Operador'}</Td><Td>{u.registrationNumber ?? u.email}</Td><Td>{fmtDateTime(u.lastLoginAt)}</Td><Td>{u.active ? 'Ativo' : 'Inativo'}</Td>
-                <Td><div className="flex flex-wrap gap-1"><Button size="sm" variant="outline" onClick={() => openEdit(u)}>Editar</Button><Button size="sm" variant="outline" onClick={() => toggle.mutate(u)}>{u.active ? 'Desativar' : 'Reativar'}</Button><Button size="sm" variant="outline" onClick={() => openReset(u)}>Redefinir senha</Button>{u.role === 'OPERATOR' && <Button size="sm" variant="ghost" onClick={() => showHist.mutate(u)}>Histórico</Button>}</div></Td></tr>
-            ))}</tbody></Table>
+          <div className="space-y-3 p-3 md:hidden">
+            {(users.data ?? []).map((u) => (
+              <article key={u.id} className="min-w-0 rounded-lg border border-border p-3">
+                <div className="flex min-w-0 items-start justify-between gap-2">
+                  <h3 className="min-w-0 break-words font-semibold">{u.name}</h3>
+                  <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold ${u.active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{u.active ? 'Ativo' : 'Inativo'}</span>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">{u.role === 'ADMIN' ? 'Administrativo' : 'Operador'} &middot; {u.registrationNumber ? 'Matrícula' : 'E-mail'}</p>
+                <p className="break-all text-sm">{u.registrationNumber ?? u.email}</p>
+                <p className="mt-1 text-xs text-muted-foreground">&Uacute;ltimo acesso: {fmtDateTime(u.lastLoginAt)}</p>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <Button size="sm" variant="outline" className="w-full px-2 text-xs" onClick={() => openEdit(u)}>Editar</Button>
+                  <Button size="sm" variant="outline" className="w-full px-2 text-xs" onClick={() => toggle.mutate(u)}>{u.active ? 'Desativar' : 'Reativar'}</Button>
+                  <Button size="sm" variant="outline" className="w-full px-2 text-xs" onClick={() => openReset(u)}>Redefinir senha</Button>
+                  {u.role === 'OPERATOR' && <Button size="sm" variant="ghost" className="w-full px-2 text-xs" onClick={() => showHist.mutate(u)}>Hist&oacute;rico</Button>}
+                </div>
+              </article>
+            ))}
+            {users.data?.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Nenhum usu&aacute;rio cadastrado.</p>}
+          </div>
+          <div className="hidden md:block">
+            <Table><thead><tr><Th>Nome</Th><Th>Perfil</Th><Th>Matrícula / e-mail</Th><Th>&Uacute;ltimo acesso</Th><Th>Situação</Th><Th /></tr></thead>
+              <tbody>{(users.data ?? []).map((u) => (
+                <tr key={u.id}><Td>{u.name}</Td><Td>{u.role === 'ADMIN' ? 'Administrativo' : 'Operador'}</Td><Td>{u.registrationNumber ?? u.email}</Td><Td>{fmtDateTime(u.lastLoginAt)}</Td><Td>{u.active ? 'Ativo' : 'Inativo'}</Td>
+                  <Td><div className="flex flex-wrap gap-1"><Button size="sm" variant="outline" onClick={() => openEdit(u)}>Editar</Button><Button size="sm" variant="outline" onClick={() => toggle.mutate(u)}>{u.active ? 'Desativar' : 'Reativar'}</Button><Button size="sm" variant="outline" onClick={() => openReset(u)}>Redefinir senha</Button>{u.role === 'OPERATOR' && <Button size="sm" variant="ghost" onClick={() => showHist.mutate(u)}>Hist&oacute;rico</Button>}</div></Td></tr>
+              ))}</tbody></Table>
+          </div>
           <ErrorNote error={toggle.error ?? showHist.error} />
         </Card>
       </div>
@@ -169,9 +191,25 @@ export default function OperatorsPage() {
         </div>
       )}
       {hist && (
-        <Card className="mt-4"><CardHeader>Histórico — {hist.u.name} <button className="float-right text-sm" onClick={() => setHist(null)}>fechar</button></CardHeader>
-          <Table><thead><tr><Th>OS</Th><Th>Chassi</Th><Th>Placa</Th><Th>Início</Th><Th>Conclusão</Th></tr></thead>
-            <tbody>{hist.h.services.map((s: any) => <tr key={s.id}><Td>{s.workOrderVehicle.workOrder.code}</Td><Td className="font-mono text-xs">{s.workOrderVehicle.vehicle.vin}</Td><Td>{s.workOrderVehicle.plate}</Td><Td>{fmtDateTime(s.startedAt)}</Td><Td>{fmtDateTime(s.completedAt)}</Td></tr>)}</tbody></Table></Card>
+        <Card className="mt-4 min-w-0 overflow-hidden">
+          <CardHeader className="flex items-start justify-between gap-3"><span className="min-w-0 break-words">Hist&oacute;rico &mdash; {hist.u.name}</span><button className="shrink-0 text-sm" onClick={() => setHist(null)}>Fechar</button></CardHeader>
+          <div className="space-y-3 p-3 md:hidden">
+            {hist.h.services.map((s: any) => (
+              <article key={s.id} className="min-w-0 rounded-lg border border-border p-3 text-sm">
+                <p><span className="text-xs text-muted-foreground">OS</span><br /><b>{s.workOrderVehicle.workOrder.code}</b></p>
+                <p className="mt-2 break-all font-mono text-xs">{s.workOrderVehicle.vehicle.vin}</p>
+                <p className="mt-1">Placa: <b>{s.workOrderVehicle.plate}</b></p>
+                <p className="mt-2 text-xs text-muted-foreground">In&iacute;cio: {fmtDateTime(s.startedAt)}</p>
+                <p className="text-xs text-muted-foreground">Conclus&atilde;o: {fmtDateTime(s.completedAt)}</p>
+              </article>
+            ))}
+            {hist.h.services.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Nenhum servi&ccedil;o no hist&oacute;rico.</p>}
+          </div>
+          <div className="hidden md:block">
+            <Table><thead><tr><Th>OS</Th><Th>Chassi</Th><Th>Placa</Th><Th>In&iacute;cio</Th><Th>Conclus&atilde;o</Th></tr></thead>
+              <tbody>{hist.h.services.map((s: any) => <tr key={s.id}><Td>{s.workOrderVehicle.workOrder.code}</Td><Td className="break-all font-mono text-xs">{s.workOrderVehicle.vehicle.vin}</Td><Td>{s.workOrderVehicle.plate}</Td><Td>{fmtDateTime(s.startedAt)}</Td><Td>{fmtDateTime(s.completedAt)}</Td></tr>)}</tbody></Table>
+          </div>
+        </Card>
       )}
     </>
   );

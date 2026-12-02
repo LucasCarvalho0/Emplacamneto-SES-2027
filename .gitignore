@@ -8,3 +8,5 @@ dist
 coverage
 *.tsbuildinfo
 *.db
+
+.vercel
