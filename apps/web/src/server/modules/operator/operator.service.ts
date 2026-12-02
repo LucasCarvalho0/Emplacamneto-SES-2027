@@ -1,13 +1,12 @@
 import { BadRequestException, ConflictException, NotFoundException } from '../../common/http-errors';
 import { Prisma } from '@prisma/client';
-import type { Category } from '@sese/shared';
+import { compareOperatorVehicleOrder, type Category } from '@sese/shared';
 import { PrismaService } from '../../common/prisma.service';
 import { AuditService } from '../../common/audit.service';
-import { LocationRulesService } from '../../common/location-rules.service';
 import type { AuthUser } from '../../common/auth.types';
 
 export class OperatorService {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly locations: LocationRulesService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
 
   private myLines(userId: string) {
     return this.prisma.workOrderVehicle.findMany({
@@ -33,7 +32,7 @@ export class OperatorService {
       outOfSlot: lines.filter((l) => l.status === 'OUT_OF_SLOT').length,
       percent: total ? Math.round((completed / total) * 100) : 0,
       platePreparationComplete: assignments.filter((a) => a.status === 'ACTIVE').every((a) => !!a.platePreparationClosedAt),
-      assignments: assignments.map((a) => {
+      assignments: assignments.sort((a, b) => a.workOrder.code.localeCompare(b.workOrder.code, 'pt-BR', { numeric: true }) || a.category.localeCompare(b.category)).map((a) => {
         const assignedLines = a.vehicleAssignments.map((v) => v.workOrderVehicle).filter((l) => l.status !== 'CANCELLED' && l.status !== 'COMPLETED');
         const found = assignedLines.filter((l) => l.platePreparationStatus === 'FOUND').length;
         const notFound = assignedLines.filter((l) => l.platePreparationStatus === 'NOT_FOUND').length;
@@ -42,13 +41,15 @@ export class OperatorService {
     };
   }
 
-  /** Lista na ordem de rota (interno -> externo, natural). Concluídos vão para o fim. */
+  /** Lists the operator work orders and vehicles in alphabetical order. */
   async vehicles(user: AuthUser, q?: string) {
-    const cmp = await this.locations.comparator();
     const needle = (q ?? '').trim().toUpperCase().replace(/\s+/g, '');
     const lines = (await this.myLines(user.id)).filter((l) => !needle || l.vehicle.vin.includes(needle) || l.plate.includes(needle) || l.currentLocation.includes(needle));
     return lines
-      .sort((a, b) => Number(a.status === 'COMPLETED') - Number(b.status === 'COMPLETED') || cmp(a.currentLocation, b.currentLocation) || a.plate.localeCompare(b.plate, 'pt-BR') || a.sequence - b.sequence)
+      .sort((a, b) => compareOperatorVehicleOrder(
+        { workOrderCode: a.workOrder.code, plate: a.plate, sequence: a.sequence },
+        { workOrderCode: b.workOrder.code, plate: b.plate, sequence: b.sequence },
+      ))
       .map((l) => ({ id: l.id, vin: l.vehicle.vin, plate: l.plate, model: l.vehicle.model, color: l.vehicle.color, client: l.client, location: l.currentLocation, category: l.category, status: l.status, workOrderId: l.workOrderId, workOrder: l.workOrder.code, platePreparationStatus: l.platePreparationStatus, platePreparedAt: l.platePreparedAt, operatorAssignmentId: l.assignments[0]?.operatorAssignment.id }));
   }
 

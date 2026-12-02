@@ -5,3 +5,4 @@ export * from './distribution';
 export * from './validation';
 export * from './import-validation';
 export * from './scan-rules';
+export * from './plate-order';

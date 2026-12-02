@@ -21,7 +21,7 @@ export const services = {
   users: new UsersService(prisma, audit),
   workOrders: new WorkOrdersService(prisma, audit, locations),
   assignments: new AssignmentsService(prisma, audit, locations),
-  operator: new OperatorService(prisma, audit, locations),
+  operator: new OperatorService(prisma, audit),
   scanning: new ScanningService(prisma, audit),
   occurrences: new OccurrencesService(prisma, audit),
   history: new HistoryService(prisma),

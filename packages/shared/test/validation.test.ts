@@ -57,3 +57,10 @@ test('chassi já em OS aberta e categoria inconsistente', () => {
   assert.ok(codes.includes('VIN_IN_OPEN_WO') && codes.includes('CATEGORY_INCONSISTENT'));
   assert.equal(r.validRows.length, 0);
 });
+
+
+test('detects accented NAO when it contradicts the RETIRA CHAVE sheet', () => {
+  const r = validateImportRows([row({ keyRemovalRaw: 'N\u00c3O' })], opts);
+  assert.ok(r.issues.some((i) => i.code === 'CATEGORY_INCONSISTENT'));
+  assert.equal(r.invalidRows.length, 1);
+});

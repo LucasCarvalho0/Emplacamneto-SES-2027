@@ -8,7 +8,7 @@
 
 **Leitura (coletor):** 1ª leitura (ASSIGNED→IN_PROGRESS, cria `VehicleService`); 2ª leitura registra `secondReadAt` e pede confirmação; `CONFIRMAR CONCLUSÃO` exige 1ª+2ª leitura do mesmo operador. Mensagens de bloqueio conforme especificação. Sem resposta do servidor nada é considerado registrado.
 
-**Separação física das placas:** antes da primeira leitura do coletor, o operador separa as placas de sua OS/categoria por faixa dos dois últimos dígitos (00–09, 10–19, …, 90–99). Dentro de cada faixa, a lista segue a rota por localização: pátio interno, depois áreas externas/BLs, com ordenação natural da vaga; placas na mesma vaga ficam em ordem alfabética. Cada placa pode ser confirmada como encontrada ou marcada como não encontrada. As não encontradas permanecem pendentes e aparecem no acompanhamento administrativo. A separação só é encerrada quando todas as placas daquela atribuição foram encontradas; o backend também bloqueia o início do emplacamento até esse encerramento.
+**Separacao fisica das placas:** antes da primeira leitura do coletor, o operador ve todos os veiculos atribuidos por OS em ordem alfabetica de placa, mesmo quando ha mais de uma categoria na mesma OS. Cada placa pode ser confirmada como encontrada ou marcada como nao encontrada; as encontradas saem da lista pendente, e as nao encontradas continuam pendentes. O encerramento da separacao continua sendo confirmado por categoria e so e permitido quando todas as placas daquela atribuicao foram encontradas. O backend tambem bloqueia o inicio do emplacamento ate esse encerramento.
 
 **Fora de vaga:** ASSIGNED→OUT_OF_SLOT + ocorrência. Admin informa nova vaga (histórico em `LocationHistory`) e encerra → volta a ASSIGNED e reordena na lista. Ocorrência nunca é apagada.
 

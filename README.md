@@ -39,7 +39,7 @@ Acesse `http://localhost:3000`. O Next.js atende as paginas e as rotas `/api/*` 
 
 O sistema pode ser instalado como **Emplacamento SESÉ** em celulares Android e iPhone. Em producao, publique o sistema em um dominio HTTPS; o navegador exige HTTPS para habilitar a instalacao e o service worker (localhost funciona no desenvolvimento). No Android/Chrome, use **Instalar app** na tela do operador ou a opcao de instalacao do navegador. No iPhone, use **Compartilhar → Adicionar à Tela de Início**.
 
-O coletor que funciona como teclado pode enviar o chassi com Enter; sem terminador, a tela envia automaticamente quando recebe um chassi completo valido. O registro e a confirmacao continuam sendo feitos pela API autenticada. O PWA mantem apenas o invólucro offline e os icones em cache; nao guarda dados privados das OS nem confirma leituras sem conexao.
+O coletor funciona como teclado: depois de bipar, toque em Buscar (ou pressione Enter). A primeira leitura valida a atribuicao e inicia o servico; a segunda leitura do mesmo operador abre a confirmacao de conclusao, que precisa ser confirmada no botao. Em falha de conexao, o reenvio usa o mesmo identificador para evitar registrar a leitura duas vezes. O PWA mantem apenas o invólucro offline e os icones em cache; nao guarda dados privados das OS nem confirma leituras sem conexao.
 
 ## Banco de dados
 

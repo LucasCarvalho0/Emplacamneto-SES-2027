@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, LogOut, MapPinOff, RefreshCw, ScanLine, Search } from 'lucide-react';
-import { CATEGORY_LABEL, normalizeVin } from '@sese/shared';
+import { CATEGORY_LABEL, comparePlatesAlphabetically, normalizeVin } from '@sese/shared';
 import { api, ApiError } from '@/lib/api';
 import { cn, fmtDate, fmtDateTime } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -96,19 +96,28 @@ export default function OperatorPage() {
     finally { router.replace('/'); }
   };
 
-  const platePreparationAssignments = (s?.assignments ?? []).filter((a: any) => a.status === 'ACTIVE' && !a.platePreparationClosedAt);
-  const preparationGroups = new Map<string, Map<string, Vehicle[]>>();
-  for (const vehicle of vehicles.data ?? []) {
-    if (!vehicle.operatorAssignmentId || !platePreparationAssignments.some((a: any) => a.id === vehicle.operatorAssignmentId) || vehicle.status === 'COMPLETED' || vehicle.status === 'CANCELLED' || vehicle.platePreparationStatus === 'FOUND') continue;
-    const suffix = Number(vehicle.plate.slice(-2));
-    const start = Number.isFinite(suffix) ? Math.floor(suffix / 10) * 10 : -1;
-    const bucket = start < 0 ? 'Sem faixa' : `${String(start).padStart(2, '0')}–${String(start + 9).padStart(2, '0')}`;
-    const byBucket = preparationGroups.get(vehicle.operatorAssignmentId) ?? new Map<string, Vehicle[]>();
-    byBucket.set(bucket, [...(byBucket.get(bucket) ?? []), vehicle]);
-    preparationGroups.set(vehicle.operatorAssignmentId, byBucket);
+  const platePreparationAssignments = (s?.assignments ?? [])
+    .filter((a: any) => a.status === 'ACTIVE' && !a.platePreparationClosedAt)
+    .sort((a: any, b: any) => a.code.localeCompare(b.code, 'pt-BR', { numeric: true }) || a.category.localeCompare(b.category));
+  const preparationOrders = new Map<string, { code: string; workOrderId: string; assignments: any[]; vehicles: Vehicle[] }>();
+  for (const assignment of platePreparationAssignments) {
+    const group = preparationOrders.get(assignment.workOrderId) ?? { code: assignment.code, workOrderId: assignment.workOrderId, assignments: [] as any[], vehicles: [] as Vehicle[] };
+    group.assignments.push(assignment);
+    preparationOrders.set(assignment.workOrderId, group);
   }
-  // The API sends vehicles in route order: patio/internal areas, then BL slots,
-  // natural slot order, and alphabetically by plate within the same slot.
+  const preparationAssignmentIds = new Set(platePreparationAssignments.map((a: any) => a.id));
+  for (const vehicle of vehicles.data ?? []) {
+    if (!vehicle.operatorAssignmentId || !preparationAssignmentIds.has(vehicle.operatorAssignmentId) || vehicle.status === 'COMPLETED' || vehicle.status === 'CANCELLED' || vehicle.platePreparationStatus === 'FOUND') continue;
+    preparationOrders.get(vehicle.workOrderId)?.vehicles.push(vehicle);
+  }
+  for (const group of preparationOrders.values()) group.vehicles.sort(comparePlatesAlphabetically);
+  const vehiclesByWorkOrder = new Map<string, { code: string; vehicles: Vehicle[] }>();
+  for (const vehicle of vehicles.data ?? []) {
+    const group = vehiclesByWorkOrder.get(vehicle.workOrderId) ?? { code: vehicle.workOrder, vehicles: [] };
+    group.vehicles.push(vehicle);
+    vehiclesByWorkOrder.set(vehicle.workOrderId, group);
+  }
+  for (const group of vehiclesByWorkOrder.values()) group.vehicles.sort(comparePlatesAlphabetically);
   const dismiss = () => { setResult(null); setTimeout(() => scanRef.current?.focus(), 50); };
   const tone = result?.ok ? (result.code === 'CONFIRM_FINISH' ? 'bg-blue-700' : 'bg-emerald-600') : 'bg-red-600';
 
@@ -150,42 +159,43 @@ export default function OperatorPage() {
           <div className="space-y-4">
             <div className="rounded-xl border border-brand/20 bg-blue-50 p-3 sm:p-4">
               <h2 className="text-lg font-black text-brand">1. Separar placas</h2>
-              <p className="mt-1 text-sm text-slate-700">Procure cada placa na faixa dos dois últimos números. Dentro da faixa, a lista segue a rota por vaga: pátio, depois BLs; placas da mesma vaga ficam em ordem alfabética. Confirme quando encontrar; as confirmadas saem da lista.</p>
+              <p className="mt-1 text-sm text-slate-700">Procure cada placa na lista em ordem alfab&eacute;tica. Confirme quando encontrar; as placas confirmadas saem da lista. A separa&ccedil;&atilde;o s&oacute; pode ser conclu&iacute;da quando todas forem confirmadas.</p>
             </div>
             <Input placeholder="Pesquisar placa, chassi ou vaga" value={search} onChange={(e) => setSearch(e.target.value)} />
-            {platePreparationAssignments.map((a: any) => {
-              const groups = preparationGroups.get(a.id);
+            {[...preparationOrders.values()].map((order) => {
+              const plates = order.vehicles;
               return (
-                <section key={a.id} className="overflow-hidden rounded-xl border border-border bg-white shadow-sm">
+                <section key={order.workOrderId} className="overflow-hidden rounded-xl border border-border bg-white shadow-sm">
                   <div className="border-b bg-muted p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div><h3 className="font-bold text-brand">OS {a.code}</h3><p className="text-xs text-muted-foreground">{CATEGORY_LABEL[a.category as 'RETIRA_CHAVE']}</p></div>
-                      <p className="text-sm font-bold">{a.plateFound} de {a.plateTotal} encontradas</p>
+                    <h3 className="font-bold text-brand">OS {order.code}</h3>
+                    <div className="mt-3 space-y-3">
+                      {order.assignments.map((a: any) => (
+                        <div key={a.id}>
+                          <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold">{CATEGORY_LABEL[a.category as 'RETIRA_CHAVE']}</p><p className="text-xs font-bold">{a.plateFound} de {a.plateTotal} encontradas</p></div>
+                          <div className="mt-1 h-2 overflow-hidden rounded bg-white"><div className="h-full bg-emerald-500 transition-all" style={{ width: `${a.plateTotal ? (a.plateFound / a.plateTotal) * 100 : 0}%` }} /></div>
+                          {!!a.plateNotFound && <p className="mt-1 text-xs font-semibold text-red-700">{a.plateNotFound} placa(s) ainda n&atilde;o localizada(s).</p>}
+                        </div>
+                      ))}
                     </div>
-                    <div className="mt-2 h-2 overflow-hidden rounded bg-white"><div className="h-full bg-emerald-500 transition-all" style={{ width: `${a.plateTotal ? (a.plateFound / a.plateTotal) * 100 : 0}%` }} /></div>
-                    {!!a.plateNotFound && <p className="mt-2 text-xs font-semibold text-red-700">{a.plateNotFound} placa(s) ainda não localizada(s). A separação não pode ser concluída.</p>}
                   </div>
                   <div className="space-y-3 p-3">
-                    {[...(groups?.entries() ?? [])].sort(([a], [b]) => a.localeCompare(b, 'pt-BR', { numeric: true })).map(([bucket, plates]) => (
-                      <div key={bucket} className="overflow-hidden rounded-lg border">
-                        <h4 className="bg-slate-100 px-3 py-2 text-sm font-bold">FAIXA {bucket}</h4>
-                        <ul className="divide-y">
-                          {plates.map((v) => (
-                            <li key={v.id} className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between">
-                              <div className="min-w-0"><p className="text-2xl font-black tracking-wider text-brand">{v.plate}</p><p className="font-mono text-xs text-muted-foreground">{v.vin} · Vaga {v.location}</p>{v.platePreparationStatus === 'NOT_FOUND' && <p className="mt-1 text-xs font-bold text-red-700">Ainda não localizada</p>}</div>
-                              <div className="grid grid-cols-1 gap-2 sm:w-auto sm:grid-cols-2">
-                                <Button type="button" size="sm" disabled={plateCheck.isPending} onClick={() => plateCheck.mutate({ id: v.id, status: 'FOUND' })}>{v.platePreparationStatus === 'NOT_FOUND' ? 'ENCONTREI DEPOIS' : 'ENCONTREI A PLACA'}</Button>
-                                {v.platePreparationStatus !== 'NOT_FOUND' && <Button type="button" size="sm" variant="outline" disabled={plateCheck.isPending} onClick={() => plateCheck.mutate({ id: v.id, status: 'NOT_FOUND' })}>NÃO ENCONTREI</Button>}
-                              </div>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
+                    <ul className="divide-y rounded-lg border">
+                      {plates.map((v, i) => (
+                        <li key={v.id} className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="min-w-0"><p className="text-[11px] text-muted-foreground">#{i + 1} &middot; PLACA</p><p className="break-all text-2xl font-black tracking-wider text-brand">{v.plate}</p><p className="break-all font-mono text-xs text-muted-foreground">{v.vin} &middot; Vaga {v.location}</p><p className="text-[11px] uppercase text-muted-foreground">{CATEGORY_LABEL[v.category as 'RETIRA_CHAVE']}</p>{v.platePreparationStatus === 'NOT_FOUND' && <p className="mt-1 text-xs font-bold text-red-700">Ainda n&atilde;o localizada</p>}</div>
+                          <div className="grid grid-cols-1 gap-2 sm:w-auto sm:grid-cols-2">
+                            <Button type="button" size="sm" disabled={plateCheck.isPending} onClick={() => plateCheck.mutate({ id: v.id, status: 'FOUND' })}>{v.platePreparationStatus === 'NOT_FOUND' ? 'ENCONTREI DEPOIS' : 'ENCONTREI A PLACA'}</Button>
+                            {v.platePreparationStatus !== 'NOT_FOUND' && <Button type="button" size="sm" variant="outline" disabled={plateCheck.isPending} onClick={() => plateCheck.mutate({ id: v.id, status: 'NOT_FOUND' })}>NAO ENCONTREI</Button>}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                    {plates.length === 0 && order.assignments.some((a: any) => a.plateRemaining > 0) && <p className="py-4 text-center text-sm text-muted-foreground">Nenhuma placa pendente neste filtro.</p>}
+                    {order.assignments.map((a: any) => (
+                      <Button key={a.id} type="button" size="lg" variant="success" className="w-full" disabled={a.plateRemaining > 0 || closePlatePreparation.isPending} onClick={() => closePlatePreparation.mutate({ workOrderId: a.workOrderId, category: a.category })}>
+                        {closePlatePreparation.isPending ? 'CONFIRMANDO...' : `CONCLUIR SEPARACAO DAS PLACAS - ${CATEGORY_LABEL[a.category as 'RETIRA_CHAVE']}`}
+                      </Button>
                     ))}
-                    {a.plateRemaining > 0 && !groups && <p className="py-4 text-center text-sm text-muted-foreground">Nenhuma placa pendente neste filtro.</p>}
-                    <Button type="button" size="lg" variant="success" className="w-full" disabled={a.plateRemaining > 0 || closePlatePreparation.isPending} onClick={() => closePlatePreparation.mutate({ workOrderId: a.workOrderId, category: a.category })}>
-                      {closePlatePreparation.isPending ? 'CONFIRMANDO…' : 'CONCLUIR SEPARAÇÃO DAS PLACAS'}
-                    </Button>
                     <ErrorNote error={plateCheck.error ?? closePlatePreparation.error} />
                   </div>
                 </section>
@@ -200,21 +210,28 @@ export default function OperatorPage() {
         ) : (
           <>
             <Input placeholder="Pesquisar chassi, placa ou vaga" value={search} onChange={(e) => setSearch(e.target.value)} />
-            <ul className="mt-3 space-y-3">
-              {(vehicles.data ?? []).map((v, i) => (
-                <li key={v.id} className={cn('rounded-xl border-2 p-3', v.status === 'COMPLETED' ? 'border-emerald-200 bg-emerald-50/40 opacity-70' : v.status === 'IN_PROGRESS' ? 'border-amber-400 bg-amber-50' : v.status === 'OUT_OF_SLOT' ? 'border-orange-400 bg-orange-50' : 'border-border')}>
-                  <div className="flex min-w-0 items-start justify-between gap-2">
-                    <div className="min-w-0"><p className="text-[11px] text-muted-foreground sm:text-xs">#{i + 1} · VAGA</p><p className="break-all text-2xl font-black text-brand sm:text-3xl">{v.location}</p></div>
-                    <div className="shrink-0 text-right"><StatusBadge status={v.status} /><p className="mt-1 text-xl font-black tracking-wider sm:text-2xl sm:tracking-widest">{v.plate}</p></div>
-                  </div>
-                  <p className="mt-1 font-mono text-sm font-semibold">{v.vin}</p>
-                  <p className="break-words text-sm">{v.model} · {v.color} · {v.client}</p>
-                  <p className="text-[11px] uppercase text-muted-foreground">{CATEGORY_LABEL[v.category as 'RETIRA_CHAVE']}</p>
-                  {v.status === 'ASSIGNED' && <Button variant="outline" size="lg" className="mt-2 w-full border-orange-500 text-orange-700 hover:bg-orange-50" onClick={() => setOos({ v, note: '', operationId: crypto.randomUUID() })}><MapPinOff className="h-5 w-5" /> INFORMAR FORA DE VAGA</Button>}
-                </li>
+            <div className="mt-3 space-y-5">
+              {[...vehiclesByWorkOrder.values()].map((group) => (
+                <section key={group.code} className="space-y-2">
+                  <h2 className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-black text-brand">OS {group.code} &middot; placas em ordem alfab&eacute;tica</h2>
+                  <ul className="space-y-3">
+                    {group.vehicles.map((v, i) => (
+                      <li key={v.id} className={cn('rounded-xl border-2 p-3', v.status === 'COMPLETED' ? 'border-emerald-200 bg-emerald-50/40 opacity-70' : v.status === 'IN_PROGRESS' ? 'border-amber-400 bg-amber-50' : v.status === 'OUT_OF_SLOT' ? 'border-orange-400 bg-orange-50' : 'border-border')}>
+                        <div className="flex min-w-0 items-start justify-between gap-2">
+                          <div className="min-w-0"><p className="text-[11px] text-muted-foreground sm:text-xs">#{i + 1} &middot; VAGA</p><p className="break-all text-2xl font-black text-brand sm:text-3xl">{v.location}</p></div>
+                          <div className="shrink-0 text-right"><StatusBadge status={v.status} /><p className="mt-1 text-xl font-black tracking-wider sm:text-2xl sm:tracking-widest">{v.plate}</p></div>
+                        </div>
+                        <p className="mt-1 break-all font-mono text-sm font-semibold">{v.vin}</p>
+                        <p className="break-words text-sm">{v.model} &middot; {v.color} &middot; {v.client}</p>
+                        <p className="text-[11px] uppercase text-muted-foreground">{CATEGORY_LABEL[v.category as 'RETIRA_CHAVE']}</p>
+                        {v.status === 'ASSIGNED' && <Button variant="outline" size="lg" className="mt-2 w-full border-orange-500 text-orange-700 hover:bg-orange-50" onClick={() => setOos({ v, note: '', operationId: crypto.randomUUID() })}><MapPinOff className="h-5 w-5" /> INFORMAR FORA DE VAGA</Button>}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               ))}
-              {vehicles.data?.length === 0 && !vehicles.isError && <p className="py-8 text-center text-muted-foreground">Nenhum veículo atribuído a você.</p>}
-            </ul>
+              {vehicles.data?.length === 0 && !vehicles.isError && <p className="py-8 text-center text-muted-foreground">Nenhum ve&iacute;culo atribu&iacute;do a voc&ecirc;.</p>}
+            </div>
             {s.assignments.filter((a: any) => a.status === 'ACTIVE').map((a: any) => (
               <Button key={a.workOrderId + a.category} size="lg" variant="success" className="mt-4 w-full" onClick={() => closeService(a)}>ENCERRAR SERVIÇO — {CATEGORY_LABEL[a.category as 'RETIRA_CHAVE']}</Button>
             ))}

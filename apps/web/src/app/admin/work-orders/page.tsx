@@ -51,6 +51,7 @@ export default function WorkOrdersPage() {
             <div><Label>Planilha (.xlsx / .xlsb)</Label><Input type="file" accept=".xlsx,.xlsb" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setPreview(null); }} /></div>
             <Button disabled={!file || up.isPending} onClick={() => up.mutate()}><Upload className="h-4 w-4" /> {up.isPending ? 'Lendo…' : 'Ler e validar'}</Button>
           </div>
+          <p className="text-xs text-muted-foreground">Use abas chamadas RETIRA CHAVE e NAO RETIRA CHAVE. A previa bloqueia chassis e placas duplicados ou dados inconsistentes antes de gravar a OS.</p>
           <ErrorNote error={up.error} />
         </CardContent>
       </Card>
