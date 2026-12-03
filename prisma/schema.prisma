@@ -208,6 +208,7 @@ model OperatorAssignment {
   operatorId   String
   operator     User             @relation("AssignmentOperator", fields: [operatorId], references: [id])
   category     Category
+  batchNumber  Int              @default(1)
   assignedById String
   assignedBy   User             @relation("AssignmentAssigner", fields: [assignedById], references: [id])
   assignedAt   DateTime         @default(now())
@@ -217,7 +218,7 @@ model OperatorAssignment {
   vehicleAssignments VehicleAssignment[]
   closure            ServiceClosure?
 
-  @@unique([workOrderId, operatorId, category])
+  @@unique([workOrderId, operatorId, category, batchNumber])
   @@index([operatorId, status])
 }
 

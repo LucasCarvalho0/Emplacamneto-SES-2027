@@ -36,7 +36,7 @@ export class OperatorService {
         const assignedLines = a.vehicleAssignments.map((v) => v.workOrderVehicle).filter((l) => l.status !== 'CANCELLED' && l.status !== 'COMPLETED');
         const found = assignedLines.filter((l) => l.platePreparationStatus === 'FOUND').length;
         const notFound = assignedLines.filter((l) => l.platePreparationStatus === 'NOT_FOUND').length;
-        return { id: a.id, workOrderId: a.workOrderId, code: a.workOrder.code, category: a.category, status: a.status, platePreparationClosedAt: a.platePreparationClosedAt, plateTotal: assignedLines.length, plateFound: found, plateNotFound: notFound, plateRemaining: assignedLines.length - found };
+        return { id: a.id, batchNumber: a.batchNumber, workOrderId: a.workOrderId, code: a.workOrder.code, category: a.category, status: a.status, platePreparationClosedAt: a.platePreparationClosedAt, plateTotal: assignedLines.length, plateFound: found, plateNotFound: notFound, plateRemaining: assignedLines.length - found };
       }),
     };
   }
@@ -76,10 +76,10 @@ export class OperatorService {
   }
 
   /** Fecha a separação somente quando todas as placas daquela OS/categoria foram encontradas. */
-  async closePlatePreparation(user: AuthUser, workOrderId: string, category: Category) {
+  async closePlatePreparation(user: AuthUser, assignmentId: string) {
     return this.prisma.critical(async (tx) => {
-      const assignment = await tx.operatorAssignment.findUnique({
-        where: { workOrderId_operatorId_category: { workOrderId, operatorId: user.id, category } },
+      const assignment = await tx.operatorAssignment.findFirst({
+        where: { id: assignmentId, operatorId: user.id },
         include: { workOrder: true, vehicleAssignments: { where: { status: 'ACTIVE' }, include: { workOrderVehicle: { include: { vehicle: true } } } } },
       });
       if (!assignment || assignment.status !== 'ACTIVE') throw new NotFoundException('Atribuição ativa não encontrada');
@@ -92,7 +92,7 @@ export class OperatorService {
 
       const closedAt = new Date();
       await tx.operatorAssignment.update({ where: { id: assignment.id }, data: { platePreparationClosedAt: closedAt } });
-      await this.audit.log({ userId: user.id, action: 'PLATE_PREPARATION_CLOSED', entity: 'OperatorAssignment', entityId: assignment.id, newData: { workOrderId, category, total: lines.length, closedAt } }, tx);
+      await this.audit.log({ userId: user.id, action: 'PLATE_PREPARATION_CLOSED', entity: 'OperatorAssignment', entityId: assignment.id, newData: { workOrderId: assignment.workOrderId, category: assignment.category, batchNumber: assignment.batchNumber, total: lines.length, closedAt } }, tx);
       return { ok: true, closedAt };
     });
   }
@@ -116,13 +116,13 @@ export class OperatorService {
   }
 
   /** ENCERRAR SERVIÇO: só se tudo concluído; gera registro imutável (trigger no banco). */
-  async closeService(user: AuthUser, workOrderId: string, category: Category) {
-    const oa = await this.prisma.operatorAssignment.findUnique({ where: { workOrderId_operatorId_category: { workOrderId, operatorId: user.id, category } }, include: { closure: true } });
+  async closeService(user: AuthUser, assignmentId: string) {
+    const oa = await this.prisma.operatorAssignment.findFirst({ where: { id: assignmentId, operatorId: user.id }, include: { closure: true } });
     if (!oa) throw new NotFoundException('Você não possui atribuição nesta OS/categoria');
     if (oa.closure) return { ok: true, alreadyClosed: true, closure: oa.closure };
 
     const lines = await this.prisma.workOrderVehicle.findMany({
-      where: { workOrderId, category, assignments: { some: { status: 'ACTIVE', operatorAssignmentId: oa.id } } },
+      where: { workOrderId: oa.workOrderId, category: oa.category, assignments: { some: { status: 'ACTIVE', operatorAssignmentId: oa.id } } },
       include: { vehicle: true, service: true, occurrences: { where: { status: 'OPEN' } } },
     });
     const pendencies = lines.filter((l) => l.status !== 'COMPLETED' && l.status !== 'CANCELLED').map((l) => ({
@@ -139,12 +139,12 @@ export class OperatorService {
       const first = started.length ? new Date(Math.min(...started.map((d) => d.getTime()))) : null;
       const now = new Date();
       const closure = await tx.serviceClosure.create({
-        data: { operatorAssignmentId: oa.id, workOrderId, operatorId: user.id, category, totalAssigned: lines.length, totalCompleted: done.length, firstStartedAt: first, closedAt: now, durationSeconds: first ? Math.round((now.getTime() - first.getTime()) / 1000) : 0 },
+        data: { operatorAssignmentId: oa.id, workOrderId: oa.workOrderId, operatorId: user.id, category: oa.category, totalAssigned: lines.length, totalCompleted: done.length, firstStartedAt: first, closedAt: now, durationSeconds: first ? Math.round((now.getTime() - first.getTime()) / 1000) : 0 },
       });
       // fecha a OS se nada mais estiver ativo
-      const remaining = await tx.workOrderVehicle.count({ where: { workOrderId, status: { notIn: ['COMPLETED', 'CANCELLED'] } } });
-      const activeAssignments = await tx.operatorAssignment.count({ where: { workOrderId, status: 'ACTIVE' } });
-      if (remaining === 0 && activeAssignments === 0) await tx.workOrder.update({ where: { id: workOrderId }, data: { status: 'CLOSED', closedAt: now } });
+      const remaining = await tx.workOrderVehicle.count({ where: { workOrderId: oa.workOrderId, status: { notIn: ['COMPLETED', 'CANCELLED'] } } });
+      const activeAssignments = await tx.operatorAssignment.count({ where: { workOrderId: oa.workOrderId, status: 'ACTIVE' } });
+      if (remaining === 0 && activeAssignments === 0) await tx.workOrder.update({ where: { id: oa.workOrderId }, data: { status: 'CLOSED', closedAt: now } });
       await this.audit.log({ userId: user.id, action: 'SERVICE_CLOSED', entity: 'ServiceClosure', entityId: closure.id, newData: closure as unknown as Prisma.InputJsonValue }, tx);
       return { ok: true, closure };
     });

@@ -60,7 +60,7 @@ export const resetPasswordSchema = z.object({ password: passwordRule });
 export const distributionSchema = z.object({
   workOrderId: z.string().min(1),
   selections: z
-    .array(z.object({ operatorId: z.string().min(1), category: z.enum(['RETIRA_CHAVE', 'NAO_RETIRA_CHAVE']) }))
+    .array(z.object({ operatorId: z.string().min(1), category: z.enum(['RETIRA_CHAVE', 'NAO_RETIRA_CHAVE']), quantity: z.number().int().min(1).max(35), locations: z.array(z.string().trim().min(1).max(30)).max(300).optional() }))
     .min(1, 'Selecione ao menos um operador'),
 });
 
@@ -77,8 +77,7 @@ export const outOfSlotSchema = z.object({
 });
 export const platePreparationSchema = z.object({ status: z.enum(['FOUND', 'NOT_FOUND']) });
 export const closePlatePreparationSchema = z.object({
-  workOrderId: z.string().min(1),
-  category: z.enum(['RETIRA_CHAVE', 'NAO_RETIRA_CHAVE']),
+  assignmentId: z.string().min(1),
 });
 export const resolveOccurrenceSchema = z.object({
   newLocation: z.string().trim().min(1).max(30).optional(),
@@ -94,8 +93,7 @@ export const reassignSchema = z.object({
   reason: z.string().trim().min(3).max(500),
 });
 export const closeServiceSchema = z.object({
-  workOrderId: z.string().min(1),
-  category: z.enum(['RETIRA_CHAVE', 'NAO_RETIRA_CHAVE']),
+  assignmentId: z.string().min(1),
 });
 export const locationRulesSchema = z.object({
   rules: z.array(z.object({

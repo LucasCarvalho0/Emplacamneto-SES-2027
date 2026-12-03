@@ -156,12 +156,12 @@ async function dispatch(request: NextRequest) {
   if (route === 'operator/close-plate-preparation' && method === 'POST') {
     requireRole(user, 'OPERATOR');
     const input = validate(closePlatePreparationSchema, await bodyJson(request));
-    return json(await services.operator.closePlatePreparation(user, input.workOrderId, input.category));
+    return json(await services.operator.closePlatePreparation(user, input.assignmentId));
   }
   if (route === 'operator/close-service' && method === 'POST') {
     requireRole(user, 'OPERATOR');
     const input = validate(closeServiceSchema, await bodyJson(request));
-    return json(await services.operator.closeService(user, input.workOrderId, input.category));
+    return json(await services.operator.closeService(user, input.assignmentId));
   }
 
   if (route === 'dashboard' && method === 'GET') {

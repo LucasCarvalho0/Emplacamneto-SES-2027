@@ -53,8 +53,8 @@ export default function ReportsPage() {
       <Card><CardHeader className="flex items-center justify-between">Relatório por operador
         <span className="flex gap-1">{(['xlsx', 'csv', 'pdf'] as const).map((x) => <Button key={x} size="sm" variant="outline" asChild><a href={exp('operators', x)}><Download className="h-3 w-3" /> {x.toUpperCase()}</a></Button>)}</span></CardHeader>
         {rep.data?.length ? (
-          <Table><thead><tr><Th>Nome</Th><Th>Matrícula</Th><Th>Data</Th><Th>OS</Th><Th>Categoria</Th><Th>Atrib.</Th><Th>Concl.</Th><Th>Pend.</Th><Th>Fora de vaga</Th><Th>Tempo</Th><Th>Veíc./h</Th></tr></thead>
-            <tbody>{rep.data.map((r, i) => <tr key={i}><Td>{r.operator}</Td><Td>{r.registration}</Td><Td>{r.serviceDate}</Td><Td>{r.workOrder}</Td><Td>{r.category}</Td><Td>{r.assigned}</Td><Td>{r.completed}</Td><Td>{r.pending}</Td><Td>{r.outOfSlot}</Td><Td>{h(r.executionSeconds)}</Td><Td>{r.perHour ?? '—'}</Td></tr>)}</tbody></Table>
+          <Table><thead><tr><Th>Nome</Th><Th>Matrícula</Th><Th>Data</Th><Th>OS</Th><Th>Categoria</Th><Th>Lote</Th><Th>Atrib.</Th><Th>Concl.</Th><Th>Pend.</Th><Th>Fora de vaga</Th><Th>Tempo</Th><Th>Veíc./h</Th></tr></thead>
+            <tbody>{rep.data.map((r, i) => <tr key={i}><Td>{r.operator}</Td><Td>{r.registration}</Td><Td>{r.serviceDate}</Td><Td>{r.workOrder}</Td><Td>{r.category}</Td><Td>{r.batchNumber}</Td><Td>{r.assigned}</Td><Td>{r.completed}</Td><Td>{r.pending}</Td><Td>{r.outOfSlot}</Td><Td>{h(r.executionSeconds)}</Td><Td>{r.perHour ?? '—'}</Td></tr>)}</tbody></Table>
         ) : <Empty />}
       </Card>
     </>

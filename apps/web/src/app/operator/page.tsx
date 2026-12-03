@@ -50,7 +50,7 @@ export default function OperatorPage() {
     onSuccess: refresh,
   });
   const closePlatePreparation = useMutation({
-    mutationFn: (a: { workOrderId: string; category: string }) => api('/operator/close-plate-preparation', { method: 'POST', json: a }),
+    mutationFn: (a: { assignmentId: string }) => api('/operator/close-plate-preparation', { method: 'POST', json: a }),
     onSuccess: refresh,
   });
   const retryOperatorData = () => { void summary.refetch(); void vehicles.refetch(); };
@@ -84,8 +84,8 @@ export default function OperatorPage() {
     } catch (e) { setOos(null); setResult({ ok: false, code: 'ERROR', message: (e as Error).message.toUpperCase() }); }
   };
 
-  const closeService = async (a: { workOrderId: string; category: string }) => {
-    try { await api('/operator/close-service', { method: 'POST', json: { workOrderId: a.workOrderId, category: a.category } }); setClosing({ ok: true, message: 'SERVIÇO ENCERRADO COM SUCESSO' }); refresh(); }
+  const closeService = async (a: { id: string }) => {
+    try { await api('/operator/close-service', { method: 'POST', json: { assignmentId: a.id } }); setClosing({ ok: true, message: 'SERVIÇO ENCERRADO COM SUCESSO' }); refresh(); }
     catch (e) { const err = e as ApiError; setClosing({ message: err.message, pendencies: err.body?.pendencies }); }
   };
 
@@ -171,7 +171,7 @@ export default function OperatorPage() {
                     <div className="mt-3 space-y-3">
                       {order.assignments.map((a: any) => (
                         <div key={a.id}>
-                          <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold">{CATEGORY_LABEL[a.category as 'RETIRA_CHAVE']}</p><p className="text-xs font-bold">{a.plateFound} de {a.plateTotal} encontradas</p></div>
+                          <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold">{CATEGORY_LABEL[a.category as 'RETIRA_CHAVE']} · LOTE {a.batchNumber}</p><p className="text-xs font-bold">{a.plateFound} de {a.plateTotal} encontradas</p></div>
                           <div className="mt-1 h-2 overflow-hidden rounded bg-white"><div className="h-full bg-emerald-500 transition-all" style={{ width: `${a.plateTotal ? (a.plateFound / a.plateTotal) * 100 : 0}%` }} /></div>
                           {!!a.plateNotFound && <p className="mt-1 text-xs font-semibold text-red-700">{a.plateNotFound} placa(s) ainda n&atilde;o localizada(s).</p>}
                         </div>
@@ -192,8 +192,8 @@ export default function OperatorPage() {
                     </ul>
                     {plates.length === 0 && order.assignments.some((a: any) => a.plateRemaining > 0) && <p className="py-4 text-center text-sm text-muted-foreground">Nenhuma placa pendente neste filtro.</p>}
                     {order.assignments.map((a: any) => (
-                      <Button key={a.id} type="button" size="lg" variant="success" className="w-full" disabled={a.plateRemaining > 0 || closePlatePreparation.isPending} onClick={() => closePlatePreparation.mutate({ workOrderId: a.workOrderId, category: a.category })}>
-                        {closePlatePreparation.isPending ? 'CONFIRMANDO...' : `CONCLUIR SEPARACAO DAS PLACAS - ${CATEGORY_LABEL[a.category as 'RETIRA_CHAVE']}`}
+                      <Button key={a.id} type="button" size="sm" variant="success" className="h-auto min-h-9 w-full whitespace-normal px-2 py-2 text-xs leading-tight sm:text-sm" disabled={a.plateRemaining > 0 || closePlatePreparation.isPending} onClick={() => closePlatePreparation.mutate({ assignmentId: a.id })}>
+                        {closePlatePreparation.isPending ? 'CONFIRMANDO...' : `CONCLUIR SEPARAÇÃO · LOTE ${a.batchNumber} · ${CATEGORY_LABEL[a.category as 'RETIRA_CHAVE']}`}
                       </Button>
                     ))}
                     <ErrorNote error={plateCheck.error ?? closePlatePreparation.error} />
@@ -233,7 +233,7 @@ export default function OperatorPage() {
               {vehicles.data?.length === 0 && !vehicles.isError && <p className="py-8 text-center text-muted-foreground">Nenhum ve&iacute;culo atribu&iacute;do a voc&ecirc;.</p>}
             </div>
             {s.assignments.filter((a: any) => a.status === 'ACTIVE').map((a: any) => (
-              <Button key={a.workOrderId + a.category} size="lg" variant="success" className="mt-4 w-full" onClick={() => closeService(a)}>ENCERRAR SERVIÇO — {CATEGORY_LABEL[a.category as 'RETIRA_CHAVE']}</Button>
+              <Button key={a.id} size="sm" variant="success" className="mt-4 h-auto min-h-9 w-full whitespace-normal px-2 py-2 text-xs leading-tight sm:text-sm" onClick={() => closeService(a)}>ENCERRAR LOTE {a.batchNumber} — {CATEGORY_LABEL[a.category as 'RETIRA_CHAVE']}</Button>
             ))}
           </>
         )}

@@ -10,7 +10,7 @@ const fmtDur = (s: number | null) => (s == null ? '' : `${Math.floor(s / 3600)}h
 export class ReportsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Relatório por operador: um registro por (operador, OS, categoria) com base nos dados persistidos. */
+  /** Relatório por operador: um registro por lote de operador, OS e categoria. */
   async operators(q: Q) {
     const where: Prisma.OperatorAssignmentWhereInput = {
       ...(q.operatorId ? { operatorId: q.operatorId } : {}),
@@ -30,7 +30,7 @@ export class ReportsService {
       const completed = lines.filter((l) => l.status === 'COMPLETED');
       const execSeconds = completed.reduce((s, l) => s + (l.service?.durationSeconds ?? 0), 0);
       return {
-        operator: a.operator.name, registration: a.operator.registrationNumber, serviceDate: a.workOrder.serviceDate.toISOString().slice(0, 10), workOrder: a.workOrder.code,
+        operator: a.operator.name, registration: a.operator.registrationNumber, serviceDate: a.workOrder.serviceDate.toISOString().slice(0, 10), workOrder: a.workOrder.code, batchNumber: a.batchNumber,
         category: CATEGORY_LABEL[a.category], assigned: lines.length, completed: completed.length,
         pending: lines.filter((l) => !['COMPLETED', 'CANCELLED'].includes(l.status)).length, outOfSlot: lines.filter((l) => l.status === 'OUT_OF_SLOT').length,
         executionSeconds: execSeconds, perHour: execSeconds > 0 ? Number(((completed.length / execSeconds) * 3600).toFixed(1)) : null,

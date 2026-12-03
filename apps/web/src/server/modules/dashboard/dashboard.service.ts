@@ -47,7 +47,7 @@ export class DashboardService {
       const platesNotFound = linesToPrepare.filter((l) => l.platePreparationStatus === 'NOT_FOUND');
       const times = lines.flatMap((l) => [l.service?.startedAt, l.service?.secondReadAt, l.service?.completedAt]).filter(Boolean) as Date[];
       return {
-        assignmentId: a.id, operator: a.operator.name, registration: a.operator.registrationNumber, workOrder: a.workOrder.code, category: CATEGORY_LABEL[a.category],
+        assignmentId: a.id, batchNumber: a.batchNumber, operator: a.operator.name, registration: a.operator.registrationNumber, workOrder: a.workOrder.code, category: CATEGORY_LABEL[a.category],
         assigned: lines.length, completed, pending: lines.length - completed, outOfSlot: lines.filter((l) => l.status === 'OUT_OF_SLOT').length,
         platesAssigned: linesToPrepare.length, platesFound, platesNotFound: platesNotFound.length, platePreparationClosedAt: a.platePreparationClosedAt,
         notFoundPlates: platesNotFound.map((l) => ({ plate: l.plate, vin: l.vehicle.vin, location: l.currentLocation })),
