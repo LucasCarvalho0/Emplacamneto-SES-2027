@@ -161,7 +161,7 @@ async function dispatch(request: NextRequest) {
   if (route === 'operator/close-service' && method === 'POST') {
     requireRole(user, 'OPERATOR');
     const input = validate(closeServiceSchema, await bodyJson(request));
-    return json(await services.operator.closeService(user, input.assignmentId));
+    return json(await services.operator.closeService(user, input.assignmentId, input.reason));
   }
 
   if (route === 'dashboard' && method === 'GET') {

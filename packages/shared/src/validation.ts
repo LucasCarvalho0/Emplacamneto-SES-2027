@@ -94,6 +94,7 @@ export const reassignSchema = z.object({
 });
 export const closeServiceSchema = z.object({
   assignmentId: z.string().min(1),
+  reason: z.string().trim().max(1000).optional(),
 });
 export const locationRulesSchema = z.object({
   rules: z.array(z.object({

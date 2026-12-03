@@ -327,6 +327,7 @@ model ServiceClosure {
   category             Category
   totalAssigned        Int
   totalCompleted       Int
+  closeReason          String?            @db.VarChar(1000)
   firstStartedAt       DateTime?
   closedAt             DateTime           @default(now())
   durationSeconds      Int

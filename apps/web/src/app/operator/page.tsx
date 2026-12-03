@@ -15,6 +15,7 @@ import { PwaInstallButton } from '@/components/pwa-install-button';
 interface Vehicle { id: string; vin: string; plate: string; model: string; color: string; client: string; location: string; category: string; status: string; workOrderId: string; workOrder: string; operatorAssignmentId?: string; platePreparationStatus: 'PENDING' | 'FOUND' | 'NOT_FOUND'; platePreparedAt?: string | null }
 interface ScanRes { ok: boolean; code: string; message: string; action?: string; vehicle?: Vehicle; info?: { completedAt?: string; operatorName?: string }; pendencies?: any[] }
 type Pending = { kind: 'scan'; vin: string; operationId: string } | { kind: 'complete'; id: string; operationId: string } | null;
+type CloseRequest = { assignment: any; step: 'confirm' | 'reason'; reason: string; error?: string };
 
 export default function OperatorPage() {
   const router = useRouter();
@@ -28,6 +29,8 @@ export default function OperatorPage() {
   const [pending, setPending] = useState<Pending>(null);
   const [oos, setOos] = useState<{ v: Vehicle; note: string; operationId: string } | null>(null);
   const [closing, setClosing] = useState<{ pendencies?: any[]; message?: string; ok?: boolean } | null>(null);
+  const [closeRequest, setCloseRequest] = useState<CloseRequest | null>(null);
+  const [closingBusy, setClosingBusy] = useState(false);
 
   const me = useQuery({ queryKey: ['me'], queryFn: () => api<{ user: { role: string } }>('/auth/me') });
   const summary = useQuery({ queryKey: ['op-summary'], queryFn: () => api<any>('/operator/summary'), refetchInterval: 20_000 });
@@ -35,7 +38,7 @@ export default function OperatorPage() {
   const s = summary.data;
   useEffect(() => { if (me.data && me.data.user.role !== 'OPERATOR') router.replace('/admin'); }, [me.data, router]);
 
-  const modalOpen = !!(result || pending || oos || closing);
+  const modalOpen = !!(result || pending || oos || closing || closeRequest);
   const focusScan = useCallback(() => { if (!modalOpen) scanRef.current?.focus(); }, [modalOpen]);
   useEffect(() => {
     if (!s?.platePreparationComplete || modalOpen) return;
@@ -84,9 +87,26 @@ export default function OperatorPage() {
     } catch (e) { setOos(null); setResult({ ok: false, code: 'ERROR', message: (e as Error).message.toUpperCase() }); }
   };
 
-  const closeService = async (a: { id: string }) => {
-    try { await api('/operator/close-service', { method: 'POST', json: { assignmentId: a.id } }); setClosing({ ok: true, message: 'SERVIÇO ENCERRADO COM SUCESSO' }); refresh(); }
-    catch (e) { const err = e as ApiError; setClosing({ message: err.message, pendencies: err.body?.pendencies }); }
+  const closeService = async () => {
+    if (!closeRequest) return;
+    setClosingBusy(true);
+    try {
+      const response = await api<any>('/operator/close-service', { method: 'POST', json: { assignmentId: closeRequest.assignment.id, reason: closeRequest.reason.trim() || undefined } });
+      const completed = response.closure.totalCompleted;
+      const assigned = response.closure.totalAssigned;
+      const reasonText = response.closure.closeReason ? ` Motivo registrado: ${response.closure.closeReason}` : '';
+      setCloseRequest(null);
+      setClosing({ ok: true, message: response.alreadyClosed
+        ? `LOTE ${closeRequest.assignment.batchNumber} JÁ ESTAVA ENCERRADO. ${completed} DE ${assigned} CONCLUÍDOS.${reasonText}`
+        : `LOTE ${closeRequest.assignment.batchNumber} ENCERRADO. ${completed} DE ${assigned} CONCLUÍDOS; ${response.released} DEVOLVIDOS À FILA.${response.pendingAdmin ? ` ${response.pendingAdmin} AGUARDAM O ADMINISTRATIVO.` : ''}${reasonText}` });
+      refresh();
+    } catch (e) {
+      const err = e as ApiError;
+      setCloseRequest((current) => current ? { ...current, step: err.message.toLowerCase().includes('motivo obrigatório') ? 'reason' : current.step, error: err.message } : null);
+    } finally { setClosingBusy(false); }
+  };
+  const requestCloseService = (assignment: any) => {
+    setCloseRequest({ assignment, step: 'confirm', reason: '', error: undefined });
   };
 
   const logout = async () => {
@@ -138,11 +158,11 @@ export default function OperatorPage() {
         {s?.platePreparationComplete ? (
           <div className="mt-3 rounded-xl border border-border bg-white p-3 shadow-sm sm:p-4">
             <h2 className="text-base font-black text-brand sm:text-lg">Consultar chassi do emplacamento</h2>
-            <form className="mt-3 flex min-h-14 min-w-0 items-stretch overflow-hidden rounded-xl border-2 border-brand" onSubmit={(e) => { e.preventDefault(); submitScan(scanValue); }}>
+            <form className="mt-3 flex min-h-14 min-w-0 items-stretch overflow-hidden rounded-xl border-2 border-brand" onSubmit={(e) => e.preventDefault()}>
               <ScanLine className="mx-3 h-5 w-5 shrink-0 self-center text-brand sm:mx-4 sm:h-6 sm:w-6" />
-              <input ref={scanRef} value={scanValue} onChange={(e) => setScanValue(e.target.value)} inputMode="text" autoComplete="off" autoCapitalize="characters" spellCheck={false} aria-label="Ler chassi (VIN)" placeholder="Ler o chassi (VIN)"
+              <input ref={scanRef} value={scanValue} onChange={(e) => setScanValue(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} inputMode="text" autoComplete="off" autoCapitalize="characters" spellCheck={false} aria-label="Ler chassi (VIN)" placeholder="Ler o chassi (VIN)"
                 className="min-w-0 flex-1 bg-transparent py-3 text-base font-semibold tracking-wide outline-none sm:text-lg sm:tracking-wider" />
-              <Button type="submit" disabled={busy || !normalizeVin(scanValue)} className="h-auto min-h-14 min-w-[6.5rem] shrink-0 items-center justify-center rounded-l-none rounded-r-[0.6rem] px-3 sm:min-w-[8rem] sm:px-6"><Search className="h-5 w-5" /><span>Buscar</span></Button>
+              <Button type="button" disabled={busy || !normalizeVin(scanValue)} onClick={() => submitScan(scanValue)} className="h-auto min-h-14 min-w-[6.5rem] shrink-0 items-center justify-center rounded-l-none rounded-r-[0.6rem] px-3 sm:min-w-[8rem] sm:px-6"><Search className="h-5 w-5" /><span>Buscar</span></Button>
             </form>
             <p className="mt-2 text-xs text-muted-foreground">Leia ou digite o VIN e toque em Buscar para conferir se o veiculo esta na sua OS.</p>
           </div>
@@ -202,6 +222,9 @@ export default function OperatorPage() {
               );
             })}
             {platePreparationAssignments.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">Carregando as placas das suas ordens…</p>}
+            {(s?.assignments ?? []).filter((a: any) => a.status === 'ACTIVE').map((a: any) => (
+              <Button key={`close-prep-${a.id}`} type="button" size="sm" variant="outline" className="h-auto min-h-9 w-full whitespace-normal border-red-300 px-2 py-2 text-xs leading-tight text-red-700 sm:text-sm" onClick={() => requestCloseService(a)}>ENCERRAR LOTE {a.batchNumber} — {CATEGORY_LABEL[a.category as 'RETIRA_CHAVE']}</Button>
+            ))}
           </div>
         ) : !s && summary.isLoading ? (
           <p className="py-8 text-center text-sm text-muted-foreground">Carregando suas ordens…</p>
@@ -233,7 +256,7 @@ export default function OperatorPage() {
               {vehicles.data?.length === 0 && !vehicles.isError && <p className="py-8 text-center text-muted-foreground">Nenhum ve&iacute;culo atribu&iacute;do a voc&ecirc;.</p>}
             </div>
             {s.assignments.filter((a: any) => a.status === 'ACTIVE').map((a: any) => (
-              <Button key={a.id} size="sm" variant="success" className="mt-4 h-auto min-h-9 w-full whitespace-normal px-2 py-2 text-xs leading-tight sm:text-sm" onClick={() => closeService(a)}>ENCERRAR LOTE {a.batchNumber} — {CATEGORY_LABEL[a.category as 'RETIRA_CHAVE']}</Button>
+              <Button key={a.id} size="sm" variant="success" className="mt-4 h-auto min-h-9 w-full whitespace-normal px-2 py-2 text-xs leading-tight sm:text-sm" onClick={() => requestCloseService(a)}>ENCERRAR LOTE {a.batchNumber} — {CATEGORY_LABEL[a.category as 'RETIRA_CHAVE']}</Button>
             ))}
           </>
         )}
@@ -281,6 +304,41 @@ export default function OperatorPage() {
             <Input placeholder="Observação (opcional)" value={oos.note} onChange={(e) => setOos({ ...oos, note: e.target.value })} maxLength={500} />
             <Button size="lg" variant="danger" className="w-full" onClick={reportOos}>CONFIRMAR: NÃO ENCONTREI O VEÍCULO</Button>
             <Button size="lg" variant="ghost" className="w-full" onClick={() => setOos(null)}>Voltar</Button>
+          </div>
+        </div>
+      )}
+
+      {closeRequest && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3" role="dialog" aria-modal="true" aria-labelledby="close-batch-title">
+          <div className="max-h-[90dvh] w-full max-w-md space-y-3 overflow-y-auto rounded-xl bg-white p-4">
+            <h2 id="close-batch-title" className="text-xl font-black text-brand">Encerrar lote {closeRequest.assignment.batchNumber}?</h2>
+            <p className="text-sm">OS {closeRequest.assignment.code} · {CATEGORY_LABEL[closeRequest.assignment.category as 'RETIRA_CHAVE']}</p>
+            {closeRequest.step === 'confirm' && <>
+              {closeRequest.assignment.servicePending > 0 ? <>
+                <p className="rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900">Existem {closeRequest.assignment.servicePending} veículo(s) pendente(s). Ao continuar, os veículos ainda não iniciados voltam para a fila da OS.</p>
+                <div className="max-h-40 space-y-1 overflow-y-auto rounded border p-2 text-xs">
+                  {closeRequest.assignment.servicePendencies.map((p: any) => <p key={p.plate}><b>{p.plate}</b> · {p.location} · {p.status === 'OUT_OF_SLOT' ? 'Aguardando o administrativo' : p.status === 'IN_PROGRESS' ? 'Em andamento' : 'Pendente'}</p>)}
+                </div>
+              </> : <p className="text-sm">Não há veículos pendentes neste lote. Confirme o encerramento.</p>}
+              {closeRequest.assignment.serviceInProgress > 0 && <p className="rounded bg-red-50 p-3 text-sm font-semibold text-red-800">Finalize primeiro o veículo que está em andamento para evitar interromper uma leitura.</p>}
+              {closeRequest.error && <p className="rounded bg-red-50 p-2 text-sm text-red-800">{closeRequest.error}</p>}
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <Button type="button" variant="outline" disabled={closingBusy} onClick={() => setCloseRequest(null)}>Voltar</Button>
+                <Button type="button" variant="success" disabled={closingBusy || closeRequest.assignment.serviceInProgress > 0} onClick={() => closeRequest.assignment.servicePending > 0 ? setCloseRequest({ ...closeRequest, step: 'reason', error: undefined }) : closeService()}>
+                  {closeRequest.assignment.servicePending > 0 ? 'Sim, continuar' : 'Confirmar encerramento'}
+                </Button>
+              </div>
+            </>}
+            {closeRequest.step === 'reason' && <>
+              <label className="block text-sm font-semibold" htmlFor="close-reason">Justificativa obrigatória para as pendências</label>
+              <textarea id="close-reason" autoFocus required maxLength={1000} value={closeRequest.reason} onChange={(e) => setCloseRequest({ ...closeRequest, reason: e.target.value, error: undefined })} placeholder="Ex.: começou a chover e não foi possível concluir o lote." className="min-h-28 w-full rounded-md border px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand" />
+              <p className="text-xs text-muted-foreground">O administrativo poderá consultar este motivo no acompanhamento e no relatório.</p>
+              {closeRequest.error && <p className="rounded bg-red-50 p-2 text-sm text-red-800">{closeRequest.error}</p>}
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <Button type="button" variant="outline" disabled={closingBusy} onClick={() => setCloseRequest({ ...closeRequest, step: 'confirm', error: undefined })}>Voltar</Button>
+                <Button type="button" variant="danger" disabled={closingBusy || !closeRequest.reason.trim()} onClick={closeService}>{closingBusy ? 'Encerrando…' : 'Finalizar lote e registrar motivo'}</Button>
+              </div>
+            </>}
           </div>
         </div>
       )}

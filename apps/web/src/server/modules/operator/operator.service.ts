@@ -10,7 +10,7 @@ export class OperatorService {
 
   private myLines(userId: string) {
     return this.prisma.workOrderVehicle.findMany({
-      where: { status: { not: 'CANCELLED' }, workOrder: { status: 'OPEN' }, assignments: { some: { status: 'ACTIVE', operatorAssignment: { operatorId: userId, status: { in: ['ACTIVE', 'CLOSED'] } } } } },
+      where: { status: { not: 'CANCELLED' }, workOrder: { status: 'OPEN' }, assignments: { some: { status: 'ACTIVE', operatorAssignment: { operatorId: userId, status: 'ACTIVE' } } } },
       include: { vehicle: true, workOrder: { select: { code: true } }, assignments: { where: { status: 'ACTIVE' }, include: { operatorAssignment: true } } },
     });
   }
@@ -36,7 +36,10 @@ export class OperatorService {
         const assignedLines = a.vehicleAssignments.map((v) => v.workOrderVehicle).filter((l) => l.status !== 'CANCELLED' && l.status !== 'COMPLETED');
         const found = assignedLines.filter((l) => l.platePreparationStatus === 'FOUND').length;
         const notFound = assignedLines.filter((l) => l.platePreparationStatus === 'NOT_FOUND').length;
-        return { id: a.id, batchNumber: a.batchNumber, workOrderId: a.workOrderId, code: a.workOrder.code, category: a.category, status: a.status, platePreparationClosedAt: a.platePreparationClosedAt, plateTotal: assignedLines.length, plateFound: found, plateNotFound: notFound, plateRemaining: assignedLines.length - found };
+        const incomplete = a.vehicleAssignments.map((v) => v.workOrderVehicle).filter((l) => l.status !== 'COMPLETED' && l.status !== 'CANCELLED');
+        return { id: a.id, batchNumber: a.batchNumber, workOrderId: a.workOrderId, code: a.workOrder.code, category: a.category, status: a.status, platePreparationClosedAt: a.platePreparationClosedAt, plateTotal: assignedLines.length, plateFound: found, plateNotFound: notFound, plateRemaining: assignedLines.length - found,
+          servicePending: incomplete.length, serviceInProgress: incomplete.filter((l) => l.status === 'IN_PROGRESS').length,
+          servicePendencies: incomplete.map((l) => ({ plate: l.plate, vin: l.vehicle.vin, location: l.currentLocation, status: l.status })) };
       }),
     };
   }
@@ -115,38 +118,58 @@ export class OperatorService {
     });
   }
 
-  /** ENCERRAR SERVIÇO: só se tudo concluído; gera registro imutável (trigger no banco). */
-  async closeService(user: AuthUser, assignmentId: string) {
-    const oa = await this.prisma.operatorAssignment.findFirst({ where: { id: assignmentId, operatorId: user.id }, include: { closure: true } });
-    if (!oa) throw new NotFoundException('Você não possui atribuição nesta OS/categoria');
-    if (oa.closure) return { ok: true, alreadyClosed: true, closure: oa.closure };
-
-    const lines = await this.prisma.workOrderVehicle.findMany({
-      where: { workOrderId: oa.workOrderId, category: oa.category, assignments: { some: { status: 'ACTIVE', operatorAssignmentId: oa.id } } },
-      include: { vehicle: true, service: true, occurrences: { where: { status: 'OPEN' } } },
-    });
-    const pendencies = lines.filter((l) => l.status !== 'COMPLETED' && l.status !== 'CANCELLED').map((l) => ({
-      vin: l.vehicle.vin, plate: l.plate, location: l.currentLocation, status: l.status,
-      reason: l.status === 'OUT_OF_SLOT' ? 'Fora de vaga aguardando o administrativo' : l.status === 'IN_PROGRESS' ? 'Serviço em andamento' : 'Pendente',
-    }));
-    if (pendencies.length) throw new ConflictException({ message: 'Existem pendências. Não é possível encerrar.', pendencies });
-
-    const done = lines.filter((l) => l.status === 'COMPLETED');
+  /** Encerra o lote mesmo com saldo, devolvendo veÃ­culos nÃ£o iniciados Ã  fila da OS. */
+  async closeService(user: AuthUser, assignmentId: string, reason?: string) {
     return this.prisma.critical(async (tx) => {
-      const closing = await tx.operatorAssignment.updateMany({ where: { id: oa.id, status: 'ACTIVE' }, data: { status: 'CLOSED' } });
-      if (closing.count !== 1) throw new ConflictException('Serviço já encerrado');
-      const started = done.map((l) => l.service?.startedAt).filter(Boolean) as Date[];
-      const first = started.length ? new Date(Math.min(...started.map((d) => d.getTime()))) : null;
-      const now = new Date();
-      const closure = await tx.serviceClosure.create({
-        data: { operatorAssignmentId: oa.id, workOrderId: oa.workOrderId, operatorId: user.id, category: oa.category, totalAssigned: lines.length, totalCompleted: done.length, firstStartedAt: first, closedAt: now, durationSeconds: first ? Math.round((now.getTime() - first.getTime()) / 1000) : 0 },
+      const assignment = await tx.operatorAssignment.findFirst({
+        where: { id: assignmentId, operatorId: user.id }, include: { closure: true, workOrder: true,
+          vehicleAssignments: { where: { status: 'ACTIVE' }, include: { workOrderVehicle: { include: { vehicle: true, service: true } } } } },
       });
-      // fecha a OS se nada mais estiver ativo
-      const remaining = await tx.workOrderVehicle.count({ where: { workOrderId: oa.workOrderId, status: { notIn: ['COMPLETED', 'CANCELLED'] } } });
-      const activeAssignments = await tx.operatorAssignment.count({ where: { workOrderId: oa.workOrderId, status: 'ACTIVE' } });
-      if (remaining === 0 && activeAssignments === 0) await tx.workOrder.update({ where: { id: oa.workOrderId }, data: { status: 'CLOSED', closedAt: now } });
-      await this.audit.log({ userId: user.id, action: 'SERVICE_CLOSED', entity: 'ServiceClosure', entityId: closure.id, newData: closure as unknown as Prisma.InputJsonValue }, tx);
-      return { ok: true, closure };
+      if (!assignment) throw new NotFoundException('VocÃª nÃ£o possui este lote');
+      if (assignment.closure) return { ok: true, alreadyClosed: true, closure: assignment.closure, released: 0, pendingAdmin: 0 };
+      if (assignment.status !== 'ACTIVE') throw new ConflictException('Este lote jÃ¡ foi encerrado');
+      if (assignment.workOrder.status !== 'OPEN') throw new ConflictException('OS encerrada');
+
+      await tx.$queryRaw`SELECT id FROM "WorkOrder" WHERE id = ${assignment.workOrderId} FOR UPDATE`;
+      const lines = assignment.vehicleAssignments.map((v) => ({ vehicleAssignment: v, line: v.workOrderVehicle }));
+      const countedLines = lines.filter(({ line }) => line.status !== 'CANCELLED');
+      const activeServices = lines.filter(({ line }) => line.status === 'IN_PROGRESS');
+      if (activeServices.length) throw new ConflictException({
+        message: 'Conclua o emplacamento que estÃ¡ em andamento antes de encerrar o lote.',
+        pendencies: activeServices.map(({ line }) => ({ vin: line.vehicle.vin, plate: line.plate, location: line.currentLocation, status: line.status, reason: 'Emplacamento em andamento' })),
+      });
+      const unfinished = lines.filter(({ line }) => line.status !== 'COMPLETED' && line.status !== 'CANCELLED');
+      const closeReason = reason?.trim() || null;
+      if (unfinished.length && !closeReason) throw new BadRequestException('Informe o motivo obrigatÃ³rio para encerrar o lote com pendÃªncias.');
+
+      const now = new Date();
+      let released = 0;
+      let pendingAdmin = 0;
+      for (const { vehicleAssignment, line } of unfinished) {
+        if (line.status === 'ASSIGNED') {
+          const reset = await tx.workOrderVehicle.updateMany({ where: { id: line.id, status: 'ASSIGNED', version: line.version }, data: { status: 'PENDING', version: { increment: 1 }, platePreparationStatus: 'PENDING', platePreparedAt: null, platePreparedById: null } });
+          if (reset.count !== 1) throw new ConflictException('Um veÃ­culo foi iniciado enquanto o lote era encerrado. Atualize e tente novamente.');
+          released++;
+        } else {
+          // Fora de vaga/bloqueios permanecem para tratamento do administrativo, sem ficar na tela do operador.
+          pendingAdmin++;
+        }
+        await tx.vehicleAssignment.update({ where: { id: vehicleAssignment.id }, data: { status: 'REPLACED', replacedAt: now, reason: closeReason ?? 'Lote encerrado' } });
+      }
+
+      const completedLines = countedLines.filter(({ line }) => line.status === 'COMPLETED').map(({ line }) => line);
+      const started = completedLines.map((line) => line.service?.startedAt).filter(Boolean) as Date[];
+      const first = started.length ? new Date(Math.min(...started.map((d) => d.getTime()))) : null;
+      const closing = await tx.operatorAssignment.updateMany({ where: { id: assignment.id, status: 'ACTIVE' }, data: { status: 'CLOSED' } });
+      if (closing.count !== 1) throw new ConflictException('Lote jÃ¡ encerrado');
+      const closure = await tx.serviceClosure.create({
+        data: { operatorAssignmentId: assignment.id, workOrderId: assignment.workOrderId, operatorId: user.id, category: assignment.category, totalAssigned: countedLines.length, totalCompleted: completedLines.length, closeReason, firstStartedAt: first, closedAt: now, durationSeconds: first ? Math.round((now.getTime() - first.getTime()) / 1000) : 0 },
+      });
+      const remaining = await tx.workOrderVehicle.count({ where: { workOrderId: assignment.workOrderId, status: { notIn: ['COMPLETED', 'CANCELLED'] } } });
+      const activeAssignments = await tx.operatorAssignment.count({ where: { workOrderId: assignment.workOrderId, status: 'ACTIVE' } });
+      if (remaining === 0 && activeAssignments === 0) await tx.workOrder.update({ where: { id: assignment.workOrderId }, data: { status: 'CLOSED', closedAt: now } });
+      await this.audit.log({ userId: user.id, action: 'SERVICE_CLOSED', entity: 'ServiceClosure', entityId: closure.id, newData: { ...closure, released, pendingAdmin } as unknown as Prisma.InputJsonValue }, tx);
+      return { ok: true, closure, released, pendingAdmin };
     });
   }
 }
