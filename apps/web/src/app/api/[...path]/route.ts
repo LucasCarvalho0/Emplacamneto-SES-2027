@@ -4,6 +4,7 @@ import {
   changeLocationSchema,
   closePlatePreparationSchema,
   closeServiceSchema,
+  confirmStartSchema,
   completeSchema,
   createUserSchema,
   distributionSchema,
@@ -137,6 +138,12 @@ async function dispatch(request: NextRequest) {
     requireRole(user, 'OPERATOR');
     rateLimit(`scan:${user.id}`, 120);
     return json(await services.scanning.scan(user, validate(scanSchema, await bodyJson(request))));
+  }
+  if (route === 'operator/confirm-start' && method === 'POST') {
+    requireRole(user, 'OPERATOR');
+    rateLimit(`scan:${user.id}`, 120);
+    const input = validate(confirmStartSchema, await bodyJson(request));
+    return json(await services.scanning.confirmStart(user, input.workOrderVehicleId, input.operationId));
   }
   if (path[0] === 'operator' && path[1] === 'vehicles' && path[2] && path.length === 4 && method === 'POST') {
     requireRole(user, 'OPERATOR');

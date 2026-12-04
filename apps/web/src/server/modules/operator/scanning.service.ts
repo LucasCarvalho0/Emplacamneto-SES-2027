@@ -9,9 +9,9 @@ export interface ScanResponse {
   ok: boolean;
   code: ScanCode;
   message: string;
-  action: 'NONE' | 'START' | 'SECOND_READ' | 'FINISH';
+  action: 'NONE' | 'CONFIRM_START' | 'START' | 'SECOND_READ' | 'FINISH';
   vehicle?: { id: string; vin: string; plate: string; model: string; color: string; client: string; location: string; category: string; status: string };
-  info?: { completedAt?: string; operatorName?: string };
+  info?: { completedAt?: string; operatorName?: string; operationId?: string };
 }
 
 const lineInclude = {
@@ -85,13 +85,50 @@ export class ScanningService {
     }
 
     const line = lines[0];
+    if (decision.action === 'START') {
+      if (!line.assignments[0]?.operatorAssignment.platePreparationClosedAt) {
+        throw new ConflictException('Separe e confirme todas as placas da OS antes de iniciar o emplacamento.');
+      }
+      return {
+        ok: true,
+        code: 'CONFIRM_START',
+        message: SCAN_MESSAGES.CONFIRM_START,
+        action: 'CONFIRM_START',
+        vehicle: vehicleView(line, 'ASSIGNED'),
+        info: { operationId: input.operationId },
+      };
+    }
     try {
-      return decision.action === 'START' ? await this.start(user, line, vin, input) : await this.secondRead(user, line, vin, input);
+      return await this.secondRead(user, line, vin, input);
     } catch (e: any) {
       if (e?.code === 'P2002') { // mesma operationId processada em paralelo, ou serviço já existente
         const again = await this.stored(user.id, input.operationId);
         if (again) return again;
         return this.reject(user, vin, 'CONFLICT', input, {}, line.id);
+      }
+      throw e;
+    }
+  }
+
+  async confirmStart(user: AuthUser, workOrderVehicleId: string, operationId: string): Promise<ScanResponse> {
+    const done = await this.stored(user.id, operationId);
+    if (done) return done;
+    const line = await this.prisma.workOrderVehicle.findFirst({
+      where: { id: workOrderVehicleId, workOrder: { status: 'OPEN' } },
+      include: lineInclude,
+    });
+    if (!line) return this.reject(user, '', 'NOT_FOUND', { operationId });
+    const assignment = line.assignments[0]?.operatorAssignment;
+    if (!assignment || assignment.operatorId !== user.id) return this.reject(user, line.vehicle.vin, 'NOT_ASSIGNED_TO_YOU', { operationId }, {}, line.id);
+    if (!assignment.platePreparationClosedAt) throw new ConflictException('Separe e confirme todas as placas da OS antes de iniciar o emplacamento.');
+    if (line.status !== 'ASSIGNED') return this.reject(user, line.vehicle.vin, line.status === 'COMPLETED' ? 'ALREADY_DONE' : 'CONFLICT', { operationId }, {}, line.id);
+    try {
+      return await this.start(user, line, line.vehicle.vin, { operationId });
+    } catch (e: any) {
+      if (e?.code === 'P2002') {
+        const again = await this.stored(user.id, operationId);
+        if (again) return again;
+        return this.reject(user, line.vehicle.vin, 'CONFLICT', { operationId }, {}, line.id);
       }
       throw e;
     }

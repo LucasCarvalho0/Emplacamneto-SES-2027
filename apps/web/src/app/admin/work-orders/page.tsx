@@ -47,8 +47,15 @@ export default function WorkOrdersPage() {
       <Card className="mb-6">
         <CardHeader>1. Selecionar arquivo</CardHeader>
         <CardContent className="space-y-3">
-          <div className="flex flex-wrap items-end gap-3">
-            <div><Label>Planilha (.xlsx / .xlsb)</Label><Input type="file" accept=".xlsx,.xlsb" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setPreview(null); }} /></div>
+          <div className="flex flex-col items-center gap-3 text-center">
+            <Label htmlFor="work-order-file">Planilha (.xlsx / .xlsb)</Label>
+            <div className="flex w-full max-w-xl flex-col items-center gap-2">
+              <label htmlFor="work-order-file" className="relative flex min-h-11 w-full cursor-pointer items-center justify-center rounded-md border border-brand px-4 py-2 text-sm font-semibold text-brand hover:bg-blue-50">
+                Escolher arquivo
+                <input id="work-order-file" type="file" accept=".xlsx,.xlsb" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setPreview(null); }} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+              </label>
+              <span className="text-sm text-muted-foreground">{file?.name ?? 'Nenhum arquivo escolhido'}</span>
+            </div>
             <Button disabled={!file || up.isPending} onClick={() => up.mutate()}><Upload className="h-4 w-4" /> {up.isPending ? 'Lendo…' : 'Ler e validar'}</Button>
           </div>
           <p className="text-xs text-muted-foreground">Use abas chamadas RETIRA CHAVE e NAO RETIRA CHAVE. A previa bloqueia chassis e placas duplicados ou dados inconsistentes antes de gravar a OS.</p>
@@ -96,7 +103,7 @@ export default function WorkOrdersPage() {
         {list.data?.length ? (
           <Table><thead><tr><Th>Código</Th><Th>Data</Th><Th>Arquivo</Th><Th>Importada por</Th><Th>Veículos</Th><Th>Concluídos</Th><Th>Situação</Th></tr></thead>
             <tbody>{list.data.map((o) => (
-              <tr key={o.id}><Td><Link className="font-semibold text-brand underline" href={`/admin/work-orders/${o.id}`}>{o.code}</Link></Td><Td>{fmtDate(o.serviceDate)}</Td><Td>{o.sourceFileName}</Td><Td>{o.importedBy}<br /><span className="text-xs text-muted-foreground">{fmtDateTime(o.importedAt)}</span></Td><Td>{o.total}</Td><Td>{o.byStatus.COMPLETED ?? 0}</Td><Td><StatusBadge status={o.status} /></Td></tr>
+              <tr key={o.id}><Td><Button variant="outline" size="sm" asChild><Link href={`/admin/work-orders/${o.id}`}>{o.code}</Link></Button></Td><Td>{fmtDate(o.serviceDate)}</Td><Td>{o.sourceFileName}</Td><Td>{o.importedBy}<br /><span className="text-xs text-muted-foreground">{fmtDateTime(o.importedAt)}</span></Td><Td>{o.total}</Td><Td>{o.byStatus.COMPLETED ?? 0}</Td><Td><StatusBadge status={o.status} /></Td></tr>
             ))}</tbody></Table>
         ) : <Empty />}
       </Card>

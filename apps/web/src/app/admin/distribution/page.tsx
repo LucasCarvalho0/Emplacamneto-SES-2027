@@ -7,7 +7,8 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Label } from '@/components/ui/input';
 import { Table, Td, Th } from '@/components/ui/table';
 import { ErrorNote, PageTitle } from '@/components/page-title';
-import { comparePlatesAlphabetically } from '@sese/shared';
+import { comparePlatesAlphabetically, compareYardLocations } from '@sese/shared';
+import { Check, ChevronDown, ChevronRight, MapPin } from 'lucide-react';
 
 type Cat = 'RETIRA_CHAVE' | 'NAO_RETIRA_CHAVE';
 type Selection = { operatorId: string; category: Cat; quantity: number; locations: string[] };
@@ -20,24 +21,33 @@ export default function DistributionPage() {
   const operators = useQuery({ queryKey: ['operators-active'], queryFn: () => api<any[]>('/users?role=OPERATOR&active=true') });
   const [woId, setWoId] = useState('');
   const [selected, setSelected] = useState<Record<string, Selection>>({});
+  const [expandedCategory, setExpandedCategory] = useState<string | null>(null);
   const [plan, setPlan] = useState<any>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const detail = useQuery({ queryKey: ['work-order-distribution', woId], queryFn: () => api<any>(`/work-orders/${woId}`), enabled: !!woId });
-  const selections = Object.values(selected);
+  const selections: Selection[] = [];
   const pending = (detail.data?.vehicles ?? []).filter((v: any) => v.status === 'PENDING');
-  const availableLocations = (category: Cat): string[] => [...new Set<string>(pending.filter((v: any) => v.category === category).map((v: any) => String(v.location)))].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
   const allocationBySelection = new Map<string, { total: number; byLocation: Map<string, number> }>();
+  const remainingBySelection = new Map<string, { total: number; byLocation: Map<string, number> }>();
   for (const category of ['RETIRA_CHAVE', 'NAO_RETIRA_CHAVE'] as Cat[]) {
     let available = pending.filter((vehicle: any) => vehicle.category === category).sort(comparePlatesAlphabetically);
-    for (const selection of selections.filter((item) => item.category === category)) {
-      const allowedLocations = selection.locations.length
-        ? new Set(selection.locations.map((location) => location.trim().toUpperCase()))
-        : null;
-      const eligible = available.filter((vehicle: any) => !allowedLocations || allowedLocations.has(String(vehicle.location).trim().toUpperCase()));
-      const picked = eligible.slice(0, selection.quantity);
+    for (const operator of operators.data ?? []) {
+      const key = KEY(operator.id, category);
+      const remainingByLocation = new Map<string, number>();
+      for (const vehicle of available) remainingByLocation.set(String(vehicle.location), (remainingByLocation.get(String(vehicle.location)) ?? 0) + 1);
+      remainingBySelection.set(key, { total: available.length, byLocation: remainingByLocation });
+      const storedSelection = selected[key];
+      if (!storedSelection) continue;
+      const selectedLocations = storedSelection.locations.filter((location) => remainingByLocation.has(location));
+      if (!selectedLocations.length) continue;
+      const selection = { ...storedSelection, locations: selectedLocations, quantity: selectedLocations.reduce((total, location) => total + (remainingByLocation.get(location) ?? 0), 0) };
+      selections.push(selection);
+      const allowedLocations = new Set(selection.locations.map((location) => location.trim().toUpperCase()));
+      const eligible = available.filter((vehicle: any) => allowedLocations.has(String(vehicle.location).trim().toUpperCase()));
+      const picked = eligible;
       const byLocation = new Map<string, number>();
       for (const vehicle of picked) byLocation.set(String(vehicle.location), (byLocation.get(String(vehicle.location)) ?? 0) + 1);
-      allocationBySelection.set(KEY(selection.operatorId, category), { total: picked.length, byLocation });
+      allocationBySelection.set(key, { total: picked.length, byLocation });
       const pickedIds = new Set(picked.map((vehicle: any) => vehicle.id));
       available = available.filter((vehicle: any) => !pickedIds.has(vehicle.id));
     }
@@ -51,19 +61,19 @@ export default function DistributionPage() {
     allocation.byLocation.forEach((total, location) => current.byLocation.set(location, (current.byLocation.get(location) ?? 0) + total));
     allocationByOperator.set(selection.operatorId, current);
   }
-  const toggle = (operatorId: string, category: Cat) => {
+  const toggleLocation = (operatorId: string, category: Cat, location: string, available: Map<string, number>) => {
     setPlan(null);
     const key = KEY(operatorId, category);
     setSelected((current) => {
+      const previous = current[key] ?? { operatorId, category, quantity: 0, locations: [] };
+      const locations = previous.locations.includes(location)
+        ? previous.locations.filter((value) => value !== location)
+        : [...previous.locations, location];
       const next = { ...current };
-      if (next[key]) delete next[key];
-      else next[key] = { operatorId, category, quantity: 30, locations: [] };
+      if (!locations.length) delete next[key];
+      else next[key] = { ...previous, locations, quantity: locations.reduce((total, value) => total + (available.get(value) ?? 0), 0) };
       return next;
     });
-  };
-  const updateSelection = (selection: Selection, changes: Partial<Selection>) => {
-    setPlan(null);
-    setSelected((current) => ({ ...current, [KEY(selection.operatorId, selection.category)]: { ...selection, ...changes } }));
   };
   const preview = useMutation({ mutationFn: () => api('/assignments/preview', { method: 'POST', json: { workOrderId: woId, selections } }), onSuccess: (p) => { setPlan(p); setMsg(null); } });
   const confirm = useMutation({
@@ -74,54 +84,69 @@ export default function DistributionPage() {
 
   return (
     <>
-      <PageTitle title="Distribuição de Veículos" subtitle="Monte lotes de 30 a 35 veículos por operador. Cada lote fica separado por OS e categoria, e pode ser seguido por outro lote da mesma OS." />
+      <PageTitle title="Distribuição de Veículos" subtitle="Escolha o operador, abra uma categoria e inclua vagas completas. Todos os veículos da vaga selecionada ficam com esse operador." />
       {msg && <p className="mb-4 rounded-md bg-emerald-50 p-3 text-sm font-medium text-emerald-800">{msg}</p>}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6">
         <Card>
           <CardHeader>1. Ordem de serviço, operadores e lotes</CardHeader>
           <CardContent className="space-y-4">
             <div><Label>OS aberta</Label>
-              <select className="h-10 w-full rounded-md border px-3 text-sm" value={woId} onChange={(e) => { setWoId(e.target.value); setSelected({}); setPlan(null); }}>
+              <select className="h-10 w-full rounded-md border px-3 text-sm" value={woId} onChange={(e) => { setWoId(e.target.value); setSelected({}); setExpandedCategory(null); setPlan(null); }}>
                 <option value="">Selecione…</option>
                 {open.map((o) => <option key={o.id} value={o.id}>{o.code} — {o.total} veículos ({o.byStatus.PENDING ?? 0} pendentes)</option>)}
               </select></div>
             {detail.isLoading && woId && <p className="text-sm text-muted-foreground">Carregando vagas pendentes…</p>}
-            <div className="space-y-3">
+            {!woId && <p className="rounded-md bg-muted p-4 text-sm text-muted-foreground">Selecione uma ordem de serviço para carregar os operadores e as vagas disponíveis.</p>}
+            {woId && <div className="space-y-3">
+              <p className="text-sm text-muted-foreground">Configure os operadores na ordem exibida. O saldo de cada vaga é atualizado para o próximo operador.</p>
               {(operators.data ?? []).map((operator) => (
-                <section key={operator.id} className="rounded-lg border p-3">
-                  <h3 className="font-semibold">{operator.name} <span className="text-xs text-muted-foreground">{operator.registrationNumber}</span></h3>
-                  {allocationByOperator.has(operator.id) && <p className="mt-1 rounded bg-slate-100 px-2 py-1 text-xs font-semibold" aria-live="polite">Total deste operador: {allocationByOperator.get(operator.id)?.total ?? 0} placas{allocationByOperator.get(operator.id)?.byLocation.size ? ` · ${[...allocationByOperator.get(operator.id)!.byLocation].map(([location, total]) => `${location}: ${total}`).join(' · ')}` : ''}</p>}
-                  <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                <section key={operator.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-slate-50 px-4 py-4 sm:px-5">
+                    <div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand text-base font-bold text-white">{operator.name.split(/\s+/).slice(0, 2).map((part: string) => part[0]).join('').toUpperCase()}</span><div><h3 className="font-bold text-slate-900">{operator.name}</h3><p className="text-xs text-muted-foreground">Matrícula {operator.registrationNumber}</p></div></div>
+                    {allocationByOperator.has(operator.id) && <span className="rounded-full bg-emerald-100 px-3 py-1.5 text-sm font-bold text-emerald-800" aria-live="polite">{allocationByOperator.get(operator.id)?.total ?? 0} veículos selecionados</span>}
+                  </div>
+                  <div className="grid grid-cols-1 gap-4 p-4 sm:p-5">
                     {(['RETIRA_CHAVE', 'NAO_RETIRA_CHAVE'] as Cat[]).map((category) => {
-                      const selection = selected[KEY(operator.id, category)];
-                      const locations = availableLocations(category);
-                      const count = pending.filter((v: any) => v.category === category).length;
-                      const allocation = allocationBySelection.get(KEY(operator.id, category));
-                      return <div key={category} className="min-w-0 rounded border p-2">
-                        <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" className="h-5 w-5" checked={!!selection} onChange={() => toggle(operator.id, category)} aria-label={`${operator.name} ${CAT_LABEL[category]}`} />{CAT_LABEL[category]} <span className="text-xs text-muted-foreground">({count} pendentes)</span></label>
-                        {selection && <div className="mt-2 space-y-2">
-                          <label className="block text-xs font-medium">Quantidade do lote (30 a 35; saldo final pode ser menor)
-                            <input type="number" min={count < 30 ? 1 : 30} max={35} value={selection.quantity} onChange={(e) => updateSelection(selection, { quantity: Math.min(35, Math.max(count < 30 ? 1 : 30, Number(e.target.value) || (count < 30 ? 1 : 30))) })} className="mt-1 h-9 w-full rounded border px-2 text-sm" />
-                          </label>
-                          <div className="rounded-md border border-brand/20 bg-blue-50 p-2" aria-live="polite">
-                            <p className="text-sm font-bold text-brand">Este lote: {allocation?.total ?? 0} de {selection.quantity} placas</p>
-                            {allocation?.byLocation.size ? <p className="mt-1 text-xs leading-relaxed text-slate-700">Por vaga: {[...allocation.byLocation].map(([location, total]) => `${location}: ${total}`).join(' · ')}</p> : <p className="mt-1 text-xs text-slate-600">Selecione as vagas para ver a divisão do lote.</p>}
+                      const key = KEY(operator.id, category);
+                      const selection = selected[key];
+                      const remaining = remainingBySelection.get(key);
+                      const locations = [...(remaining?.byLocation.keys() ?? [])].sort(compareYardLocations);
+                      const count = remaining?.total ?? 0;
+                      const allocation = allocationBySelection.get(key);
+                      const isExpanded = expandedCategory === key;
+                      const hasAssignedSlots = Boolean(allocation?.byLocation.size);
+                      const selectedSlotCount = allocation?.byLocation.size ?? 0;
+                      const selectedTotal = allocation?.total ?? 0;
+                      return <div key={category} className="overflow-hidden rounded-xl border bg-white shadow-sm">
+                        <button type="button" disabled={count === 0 && !hasAssignedSlots} onClick={() => setExpandedCategory((current) => current === key ? null : key)} aria-expanded={isExpanded} className={`flex w-full items-center justify-between gap-4 px-5 py-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand ${hasAssignedSlots ? 'bg-blue-50 text-blue-950' : 'hover:bg-blue-50 hover:text-blue-950'} disabled:cursor-not-allowed disabled:opacity-50`}>
+                          <span className="flex min-w-0 items-center gap-3">
+                            <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${hasAssignedSlots ? 'bg-brand text-white' : 'bg-slate-100 text-slate-600'}`}>{hasAssignedSlots ? <Check className="h-5 w-5" /> : <MapPin className="h-5 w-5" />}</span>
+                            <span><span className="block text-base font-bold">{CAT_LABEL[category]}</span><span className="mt-0.5 block text-sm font-normal text-muted-foreground">{count} veículos disponíveis{hasAssignedSlots ? ` · ${selectedSlotCount} vagas incluídas (${selectedTotal} veículos)` : ''}</span></span>
+                          </span>
+                          <span className="flex shrink-0 items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm font-semibold text-slate-700">{isExpanded ? 'Fechar' : 'Escolher vagas'}{isExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}</span>
+                        </button>
+                        {isExpanded && <div className="border-t bg-slate-50/70 p-4 sm:p-5">
+                          <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><h4 className="font-semibold text-slate-900">Vagas disponíveis</h4><p className="text-sm text-muted-foreground">Clique em uma vaga para incluir todos os veículos dela.</p></div>{selection && <span className="rounded-full bg-blue-100 px-3 py-1 text-sm font-semibold text-blue-800">Selecionados: {selection.quantity} veículos</span>}</div>
+                          <div className="grid max-h-[28rem] grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 xl:grid-cols-3">
+                            {locations.map((location) => {
+                              const amount = remaining?.byLocation.get(location) ?? 0;
+                              const isSelected = selection?.locations.includes(location) ?? false;
+                              return <button key={location} type="button" aria-pressed={isSelected} onClick={() => toggleLocation(operator.id, category, location, remaining?.byLocation ?? new Map())} className={`flex min-h-[4.5rem] items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${isSelected ? 'border-brand bg-blue-100 text-blue-950 shadow-sm' : 'border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50 hover:shadow-sm'}`}>
+                                <span className="flex min-w-0 items-center gap-3"><MapPin className={`h-5 w-5 shrink-0 ${isSelected ? 'text-brand' : 'text-slate-400'}`} /><span className="truncate font-semibold">{location}</span></span>
+                                <span className="flex shrink-0 items-center gap-2"> <span className={`rounded-full px-3 py-1 text-sm font-bold ${isSelected ? 'bg-brand text-white' : 'bg-slate-100 text-slate-700'}`}>{amount} {amount === 1 ? 'veículo' : 'veículos'}</span>{isSelected && <span className="flex items-center gap-1 text-xs font-bold text-brand"><Check className="h-4 w-4" />Incluída</span>}</span>
+                              </button>;
+                            })}
+                            {!locations.length && <p className="col-span-full rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Nenhuma vaga pendente nesta categoria.</p>}
                           </div>
-                          <fieldset className="block text-xs font-medium"><legend>Vagas específicas (opcional; vazio = todas)</legend>
-                            <div className="mt-1 max-h-32 space-y-1 overflow-y-auto rounded border p-2">
-                              {locations.map((location) => <label key={location} className="flex items-center gap-2 py-0.5 font-normal"><input type="checkbox" className="h-4 w-4 shrink-0" checked={selection.locations.includes(location)} onChange={(e) => updateSelection(selection, { locations: e.target.checked ? [...selection.locations, location] : selection.locations.filter((value) => value !== location) })} /><span className="flex-1">{location}</span><span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold" aria-label={`${allocation?.byLocation.get(location) ?? 0} placas previstas nesta vaga`}>{allocation?.byLocation.get(location) ?? 0}</span></label>)}
-                              {!locations.length && <span className="text-muted-foreground">Nenhuma vaga pendente nesta categoria.</span>}
-                            </div>
-                            <span className="mt-1 block font-normal text-muted-foreground">Os veículos selecionados entram em ordem alfabética de placa.</span>
-                          </fieldset>
+                          {allocation && <p className="mt-3 rounded-lg bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">Este operador receberá {allocation.total} veículos{allocation.byLocation.size ? ` destas vagas: ${[...allocation.byLocation.keys()].join(', ')}` : ''}.</p>}
                         </div>}
                       </div>;
                     })}
                   </div>
                 </section>
               ))}
-            </div>
-            <Button disabled={!woId || selections.length === 0 || preview.isPending || detail.isLoading} onClick={() => preview.mutate()}>Pré-visualizar lotes</Button>
+            </div>}
+            <Button disabled={!woId || !selections.some((selection) => selection.locations.length > 0) || preview.isPending || detail.isLoading} onClick={() => preview.mutate()}>Pré-visualizar lotes</Button>
             <ErrorNote error={preview.error} />
           </CardContent>
         </Card>
@@ -131,8 +156,8 @@ export default function DistributionPage() {
           <CardContent className="space-y-3">
             {!plan ? <p className="text-sm text-muted-foreground">Nenhuma pré-visualização gerada.</p> : <>
               <p className="text-sm">Veículos pendentes: <b>{plan.pendingTotal}</b></p>
-              <Table><thead><tr><Th>Operador</Th><Th>Categoria</Th><Th>Qtd</Th><Th>Vagas (pela ordem alfabética da placa)</Th></tr></thead>
-                <tbody>{plan.plan.map((p: any, i: number) => <tr key={i}><Td>{p.operatorName} ({p.registrationNumber})</Td><Td>{CAT_LABEL[p.category as Cat]}</Td><Td className="font-bold">{p.count}</Td><Td>{p.firstLocation ?? '—'} → {p.lastLocation ?? '—'}</Td></tr>)}</tbody></Table>
+              <Table><thead><tr><Th>Operador</Th><Th>Categoria</Th><Th>Qtd</Th><Th>Vagas incluídas</Th></tr></thead>
+                <tbody>{plan.plan.map((p: any, i: number) => <tr key={i}><Td>{p.operatorName} ({p.registrationNumber})</Td><Td>{CAT_LABEL[p.category as Cat]}</Td><Td className="font-bold">{p.count}</Td><Td>{p.locations?.join(', ') || '—'}</Td></tr>)}</tbody></Table>
               {plan.warnings.map((w: string, i: number) => <p key={i} className="rounded bg-amber-50 p-2 text-sm text-amber-800">{w}</p>)}
               <Button variant="success" disabled={confirm.isPending || plan.plan.length === 0} onClick={() => confirm.mutate()}>{confirm.isPending ? 'Distribuindo…' : 'Confirmar distribuição'}</Button>
               <ErrorNote error={confirm.error} />

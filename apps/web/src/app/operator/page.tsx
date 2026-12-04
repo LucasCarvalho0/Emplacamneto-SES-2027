@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, LogOut, MapPinOff, RefreshCw, ScanLine, Search } from 'lucide-react';
-import { CATEGORY_LABEL, comparePlatesAlphabetically, normalizeVin } from '@sese/shared';
+import { CATEGORY_LABEL, comparePlatesAlphabetically, compareYardLocations, normalizeVin } from '@sese/shared';
 import { api, ApiError } from '@/lib/api';
 import { cn, fmtDate, fmtDateTime } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -13,8 +13,8 @@ import { ErrorNote } from '@/components/page-title';
 import { PwaInstallButton } from '@/components/pwa-install-button';
 
 interface Vehicle { id: string; vin: string; plate: string; model: string; color: string; client: string; location: string; category: string; status: string; workOrderId: string; workOrder: string; operatorAssignmentId?: string; platePreparationStatus: 'PENDING' | 'FOUND' | 'NOT_FOUND'; platePreparedAt?: string | null }
-interface ScanRes { ok: boolean; code: string; message: string; action?: string; vehicle?: Vehicle; info?: { completedAt?: string; operatorName?: string }; pendencies?: any[] }
-type Pending = { kind: 'scan'; vin: string; operationId: string } | { kind: 'complete'; id: string; operationId: string } | null;
+interface ScanRes { ok: boolean; code: string; message: string; action?: string; vehicle?: Vehicle; info?: { completedAt?: string; operatorName?: string; operationId?: string }; pendencies?: any[] }
+type Pending = { kind: 'scan'; vin: string; operationId: string } | { kind: 'start' | 'complete'; id: string; operationId: string } | null;
 type CloseRequest = { assignment: any; step: 'confirm' | 'reason'; reason: string; error?: string };
 
 export default function OperatorPage() {
@@ -64,8 +64,12 @@ export default function OperatorPage() {
     try {
       const r = p.kind === 'scan'
         ? await api<ScanRes>('/operator/scan', { method: 'POST', json: { vin: p.vin, operationId: p.operationId } })
-        : await api<ScanRes>(`/operator/vehicles/${p.id}/complete`, { method: 'POST', json: { operationId: p.operationId } });
-      setPending(null); setResult(r); refresh();
+        : p.kind === 'start'
+          ? await api<ScanRes>('/operator/confirm-start', { method: 'POST', json: { workOrderVehicleId: p.id, operationId: p.operationId } })
+          : await api<ScanRes>(`/operator/vehicles/${p.id}/complete`, { method: 'POST', json: { operationId: p.operationId } });
+      setPending(null);
+      if (p.kind === 'start' && r.ok) { setResult(null); refresh(); setTimeout(() => scanRef.current?.focus(), 50); }
+      else { setResult(r); refresh(); }
     } catch (e) {
       const err = e as ApiError;
       if (err.status === 0) setPending(p); // sem confirmação do servidor: NADA foi registrado; reenvio usa a MESMA operationId
@@ -130,16 +134,16 @@ export default function OperatorPage() {
     if (!vehicle.operatorAssignmentId || !preparationAssignmentIds.has(vehicle.operatorAssignmentId) || vehicle.status === 'COMPLETED' || vehicle.status === 'CANCELLED' || vehicle.platePreparationStatus === 'FOUND') continue;
     preparationOrders.get(vehicle.workOrderId)?.vehicles.push(vehicle);
   }
-  for (const group of preparationOrders.values()) group.vehicles.sort(comparePlatesAlphabetically);
+  for (const group of preparationOrders.values()) group.vehicles.sort((a, b) => compareYardLocations(a.location, b.location) || comparePlatesAlphabetically(a, b));
   const vehiclesByWorkOrder = new Map<string, { code: string; vehicles: Vehicle[] }>();
   for (const vehicle of vehicles.data ?? []) {
     const group = vehiclesByWorkOrder.get(vehicle.workOrderId) ?? { code: vehicle.workOrder, vehicles: [] };
     group.vehicles.push(vehicle);
     vehiclesByWorkOrder.set(vehicle.workOrderId, group);
   }
-  for (const group of vehiclesByWorkOrder.values()) group.vehicles.sort(comparePlatesAlphabetically);
+  for (const group of vehiclesByWorkOrder.values()) group.vehicles.sort((a, b) => compareYardLocations(a.location, b.location) || comparePlatesAlphabetically(a, b));
   const dismiss = () => { setResult(null); setTimeout(() => scanRef.current?.focus(), 50); };
-  const tone = result?.ok ? (result.code === 'CONFIRM_FINISH' ? 'bg-blue-700' : 'bg-emerald-600') : 'bg-red-600';
+  const tone = result?.ok ? (result.code === 'CONFIRM_FINISH' || result.code === 'CONFIRM_START' ? 'bg-blue-800' : 'bg-emerald-600') : 'bg-red-600';
 
   return (
     <div className="mx-auto min-h-screen min-h-[100dvh] w-full max-w-2xl bg-white pb-24">
@@ -179,7 +183,7 @@ export default function OperatorPage() {
           <div className="space-y-3 sm:space-y-4">
             <div className="rounded-xl border border-brand/20 bg-blue-50 p-2 sm:p-4">
               <h2 className="text-base font-black text-brand sm:text-lg">1. Separar placas</h2>
-              <p className="mt-1 text-xs leading-snug text-slate-700 sm:text-sm">Procure cada placa na lista em ordem alfab&eacute;tica. Confirme quando encontrar; as placas confirmadas saem da lista. A separa&ccedil;&atilde;o s&oacute; pode ser conclu&iacute;da quando todas forem confirmadas.</p>
+              <p className="mt-1 text-xs leading-snug text-slate-700 sm:text-sm">Procure as vagas na ordem dos p&aacute;tios: A, B, C, H, D, E, F, BL, IR, RA, RB e RC. Dentro de cada vaga, as placas ficam em ordem alfab&eacute;tica. Confirme cada placa encontrada; a separa&ccedil;&atilde;o s&oacute; pode ser conclu&iacute;da quando todas forem confirmadas.</p>
             </div>
             <Input placeholder="Pesquisar placa, chassi ou vaga" value={search} onChange={(e) => setSearch(e.target.value)} />
             {[...preparationOrders.values()].map((order) => {
@@ -222,7 +226,7 @@ export default function OperatorPage() {
               );
             })}
             {platePreparationAssignments.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">Carregando as placas das suas ordens…</p>}
-            {(s?.assignments ?? []).filter((a: any) => a.status === 'ACTIVE').map((a: any) => (
+            {(s?.assignments ?? []).filter((a: any) => a.status === 'ACTIVE' && a.serviceStarted).map((a: any) => (
               <Button key={`close-prep-${a.id}`} type="button" size="sm" variant="outline" className="h-auto min-h-9 w-full whitespace-normal border-red-300 px-2 py-2 text-xs leading-tight text-red-700 sm:text-sm" onClick={() => requestCloseService(a)}>ENCERRAR LOTE {a.batchNumber} — {CATEGORY_LABEL[a.category as 'RETIRA_CHAVE']}</Button>
             ))}
           </div>
@@ -236,7 +240,7 @@ export default function OperatorPage() {
             <div className="mt-3 space-y-5">
               {[...vehiclesByWorkOrder.values()].map((group) => (
                 <section key={group.code} className="space-y-2">
-                  <h2 className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-black text-brand">OS {group.code} &middot; placas em ordem alfab&eacute;tica</h2>
+                  <h2 className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-black text-brand">OS {group.code} &middot; vagas na ordem do p&aacute;tio</h2>
                   <ul className="space-y-2 sm:space-y-3">
                     {group.vehicles.map((v, i) => (
                       <li key={v.id} className={cn('rounded-xl border-2 p-2 sm:p-3', v.status === 'COMPLETED' ? 'border-emerald-200 bg-emerald-50/40 opacity-70' : v.status === 'IN_PROGRESS' ? 'border-amber-400 bg-amber-50' : v.status === 'OUT_OF_SLOT' ? 'border-orange-400 bg-orange-50' : 'border-border')}>
@@ -255,7 +259,7 @@ export default function OperatorPage() {
               ))}
               {vehicles.data?.length === 0 && !vehicles.isError && <p className="py-8 text-center text-muted-foreground">Nenhum ve&iacute;culo atribu&iacute;do a voc&ecirc;.</p>}
             </div>
-            {s.assignments.filter((a: any) => a.status === 'ACTIVE').map((a: any) => (
+            {s.assignments.filter((a: any) => a.status === 'ACTIVE' && a.serviceStarted).map((a: any) => (
               <Button key={a.id} size="sm" variant="success" className="mt-4 h-auto min-h-9 w-full whitespace-normal px-2 py-2 text-xs leading-tight sm:text-sm" onClick={() => requestCloseService(a)}>ENCERRAR LOTE {a.batchNumber} — {CATEGORY_LABEL[a.category as 'RETIRA_CHAVE']}</Button>
             ))}
           </>
@@ -273,14 +277,18 @@ export default function OperatorPage() {
               <p className="mt-2 text-sm opacity-80">PLACA ESPERADA</p><p className="text-4xl font-black tracking-wider sm:text-5xl sm:tracking-widest">{result.vehicle.plate}</p>
               <p className="mt-2 font-mono text-sm">{result.vehicle.vin}</p>
               <p className="text-lg font-semibold">{result.vehicle.model} · {result.vehicle.color}</p>
+              <p className="mt-1 text-sm"><span className="opacity-80">CLIENTE</span> · {result.vehicle.client}</p>
               <p className="text-xs uppercase opacity-80">{CATEGORY_LABEL[result.vehicle.category as 'RETIRA_CHAVE']}</p>
             </div>
           )}
           {result.info && <p className="text-lg">{result.info.completedAt && `Em ${fmtDateTime(result.info.completedAt)}`}{result.info.operatorName && ` por ${result.info.operatorName}`}</p>}
+          {result.code === 'CONFIRM_START' && result.vehicle && result.info?.operationId && (
+            <Button size="lg" className="h-20 w-full max-w-md bg-white text-xl text-blue-800 hover:bg-white/90 sm:text-2xl" disabled={busy} onClick={() => { const id = result.vehicle!.id; const operationId = result.info!.operationId!; call({ kind: 'start', id, operationId }); }}>{busy ? 'INICIANDO...' : 'OK — CONFIRMAR INÍCIO DESTE VEÍCULO'}</Button>
+          )}
           {result.code === 'CONFIRM_FINISH' && result.vehicle && (
             <Button size="lg" className="h-20 w-full max-w-md bg-white text-2xl text-blue-800 hover:bg-white/90" disabled={busy} onClick={() => { const id = result.vehicle!.id; setResult(null); call({ kind: 'complete', id, operationId: crypto.randomUUID() }); }}>CONFIRMAR CONCLUSÃO</Button>
           )}
-          <Button size="lg" variant="ghost" className="text-white hover:bg-white/20" onClick={dismiss}>{result.code === 'CONFIRM_FINISH' ? 'Cancelar' : 'OK'}</Button>
+          <Button size="lg" variant="ghost" className="text-white hover:bg-white/20" onClick={dismiss}>{result.code === 'CONFIRM_FINISH' || result.code === 'CONFIRM_START' ? 'Voltar' : 'OK'}</Button>
         </div>
       )}
 

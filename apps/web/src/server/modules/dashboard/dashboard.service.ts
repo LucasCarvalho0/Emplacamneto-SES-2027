@@ -47,14 +47,39 @@ export class DashboardService {
       const platesFound = linesToPrepare.filter((l) => l.platePreparationStatus === 'FOUND').length;
       const platesNotFound = linesToPrepare.filter((l) => l.platePreparationStatus === 'NOT_FOUND');
       const times = lines.flatMap((l) => [l.service?.startedAt, l.service?.secondReadAt, l.service?.completedAt]).filter(Boolean) as Date[];
+      const serviceStarts = lines.map((line) => line.service?.startedAt).filter((time): time is Date => time !== null && time !== undefined);
+      const startedAt = serviceStarts.sort((left, right) => left.getTime() - right.getTime())[0] ?? null;
+      const lastActivity = times.length ? new Date(Math.max(...times.map((time) => time.getTime()))) : null;
+      const hourlyProduction: { from: Date; to: Date; completed: number }[] = [];
+      if (startedAt) {
+        // Bucket by São Paulo clock hour, anchored at the operator's first vehicle start.
+        const hourMs = 60 * 60 * 1000;
+        const saoPauloOffsetMs = 3 * hourMs;
+        const hourKey = (date: Date) => Math.floor((date.getTime() - saoPauloOffsetMs) / hourMs);
+        const firstHour = hourKey(startedAt);
+        const endTime = a.status === 'ACTIVE' ? new Date() : (lastActivity ?? startedAt);
+        const lastHour = Math.max(firstHour, hourKey(endTime));
+        const completedByHour = new Map<number, number>();
+        for (const line of lines) {
+          if (line.service?.completedAt) {
+            const key = hourKey(line.service.completedAt);
+            completedByHour.set(key, (completedByHour.get(key) ?? 0) + 1);
+          }
+        }
+        for (let key = firstHour; key <= lastHour; key += 1) {
+          const from = new Date(key * hourMs + saoPauloOffsetMs);
+          hourlyProduction.push({ from, to: new Date(from.getTime() + hourMs), completed: completedByHour.get(key) ?? 0 });
+        }
+      }
       return {
         assignmentId: a.id, batchNumber: a.batchNumber, operator: a.operator.name, registration: a.operator.registrationNumber, workOrder: a.workOrder.code, category: CATEGORY_LABEL[a.category], closeReason: a.closure?.closeReason ?? null,
         assigned, completed, pending: assigned - completed, outOfSlot: lines.filter((l) => l.status === 'OUT_OF_SLOT').length,
         platesAssigned: linesToPrepare.length, platesFound, platesNotFound: platesNotFound.length, platePreparationClosedAt: a.platePreparationClosedAt,
         notFoundPlates: platesNotFound.map((l) => ({ plate: l.plate, vin: l.vehicle.vin, location: l.currentLocation })),
         percent: assigned ? Math.round((completed / assigned) * 100) : 0,
-        startedAt: times.length ? new Date(Math.min(...times.map((t) => t.getTime()))) : null,
-        lastActivity: times.length ? new Date(Math.max(...times.map((t) => t.getTime()))) : null,
+        startedAt,
+        lastActivity,
+        hourlyProduction,
         closed: a.status === 'CLOSED',
       };
     });

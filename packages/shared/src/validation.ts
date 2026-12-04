@@ -60,7 +60,7 @@ export const resetPasswordSchema = z.object({ password: passwordRule });
 export const distributionSchema = z.object({
   workOrderId: z.string().min(1),
   selections: z
-    .array(z.object({ operatorId: z.string().min(1), category: z.enum(['RETIRA_CHAVE', 'NAO_RETIRA_CHAVE']), quantity: z.number().int().min(1).max(35), locations: z.array(z.string().trim().min(1).max(30)).max(300).optional() }))
+    .array(z.object({ operatorId: z.string().min(1), category: z.enum(['RETIRA_CHAVE', 'NAO_RETIRA_CHAVE']), quantity: z.number().int().min(1), locations: z.array(z.string().trim().min(1).max(30)).optional() }))
     .min(1, 'Selecione ao menos um operador'),
 });
 
@@ -69,6 +69,7 @@ export const scanSchema = z.object({
   operationId: z.string().uuid(),
   deviceIdentifier: z.string().max(100).optional(),
 });
+export const confirmStartSchema = z.object({ workOrderVehicleId: z.string().min(1), operationId: z.string().uuid() });
 export const completeSchema = z.object({ operationId: z.string().uuid() });
 export const outOfSlotSchema = z.object({
   operationId: z.string().uuid(),

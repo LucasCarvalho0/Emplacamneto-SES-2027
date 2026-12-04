@@ -45,10 +45,31 @@ export function classifyLocation(location: string, rules: LocationRuleLike[]): Z
 }
 
 const ZONE_ORDER: Record<Zone, number> = { INTERNAL: 0, EXTERNAL: 1, UNCLASSIFIED: 2 };
+const YARD_PREFIX_ORDER = ['A', 'B', 'C', 'H', 'D', 'E', 'F', 'BL', 'IR', 'RA', 'RB', 'RC'] as const;
+const YARD_PREFIX_RANK = new Map<string, number>(YARD_PREFIX_ORDER.map((prefix, index) => [prefix, index]));
 
-/** Comparador de rota: pátio interno -> áreas externas -> sem classificação; natural dentro de cada zona. */
+function locationPrefix(location: string): string {
+  return normalizeLocation(location).match(/^[A-Z]+/)?.[0] ?? '';
+}
+
+/** Physical yard sequence, then natural order inside each prefix. */
+export function compareYardLocations(a: string, b: string): number {
+  const na = normalizeLocation(a), nb = normalizeLocation(b);
+  const ra = YARD_PREFIX_RANK.get(locationPrefix(na));
+  const rb = YARD_PREFIX_RANK.get(locationPrefix(nb));
+  if (ra !== undefined && rb !== undefined && ra !== rb) return ra - rb;
+  if (ra !== undefined && rb === undefined) return -1;
+  if (ra === undefined && rb !== undefined) return 1;
+  return naturalCompare(na, nb);
+}
+
+/** Applies the physical Nissan yard sequence, then configured zones for other locations. */
 export function makeRouteComparator(rules: LocationRuleLike[]) {
   return (a: string, b: string): number => {
+    const routeOrder = compareYardLocations(a, b);
+    const prefixA = YARD_PREFIX_RANK.has(locationPrefix(a));
+    const prefixB = YARD_PREFIX_RANK.has(locationPrefix(b));
+    if (prefixA || prefixB) return routeOrder;
     const za = ZONE_ORDER[classifyLocation(a, rules)];
     const zb = ZONE_ORDER[classifyLocation(b, rules)];
     if (za !== zb) return za - zb;

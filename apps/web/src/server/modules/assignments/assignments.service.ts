@@ -1,10 +1,10 @@
 ﻿import { BadRequestException, ConflictException, NotFoundException } from '../../common/http-errors';
-import { CATEGORIES, comparePlatesAlphabetically, type Category } from '@sese/shared';
+import { CATEGORIES, comparePlatesAlphabetically, compareYardLocations, type Category } from '@sese/shared';
 import { PrismaService, Tx } from '../../common/prisma.service';
 import { AuditService } from '../../common/audit.service';
 
 type Selection = { operatorId: string; category: Category; quantity: number; locations?: string[] };
-interface PlanItem { operatorId: string; operatorName: string; registrationNumber: string | null; category: Category; vehicleIds: string[]; firstLocation: string | null; lastLocation: string | null }
+interface PlanItem { operatorId: string; operatorName: string; registrationNumber: string | null; category: Category; vehicleIds: string[]; locations: string[] }
 
 export class AssignmentsService {
   constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
@@ -27,7 +27,7 @@ export class AssignmentsService {
     const plan: PlanItem[] = [];
     const warnings: string[] = [];
     for (const category of CATEGORIES) {
-      let available = pending.filter((l) => l.category === category).sort(comparePlatesAlphabetically);
+      let available = pending.filter((l) => l.category === category).sort((a, b) => compareYardLocations(a.currentLocation, b.currentLocation) || comparePlatesAlphabetically(a, b));
       const categorySelections = sel.filter((s) => s.category === category);
       if (!available.length || !categorySelections.length) {
         if (available.length && !categorySelections.length) warnings.push(`${available.length} veículo(s) de ${category} permanecem pendentes: nenhum operador selecionado para a categoria.`);
@@ -36,9 +36,9 @@ export class AssignmentsService {
       for (const selection of categorySelections) {
         const allowedLocations = selection.locations?.length ? new Set(selection.locations.map((v) => v.trim().toUpperCase())) : null;
         const eligible = available.filter((line) => !allowedLocations || allowedLocations.has(line.currentLocation.trim().toUpperCase()));
-        if (selection.quantity < 30 && (available.length >= 30 || selection.quantity < eligible.length)) throw new BadRequestException('Cada lote deve ter entre 30 e 35 veículos; lote menor só é permitido para concluir o saldo final da categoria.');
-        const picked = eligible.slice(0, selection.quantity);
-        if (picked.length < 30 && available.length > picked.length) throw new BadRequestException('Para distribuir um saldo final menor que 30, selecione todas as vagas pendentes desta categoria.');
+        // When locations are selected, assign every pending vehicle in those locations as a whole group.
+        // Quantity-based slicing remains available for clients that do not select specific locations.
+        const picked = selection.locations?.length ? eligible : eligible.slice(0, selection.quantity);
         const pickedIds = new Set(picked.map((line) => line.id));
         available = available.filter((line) => !pickedIds.has(line.id));
         if (picked.length < selection.quantity && picked.length >= 30) warnings.push(`${byId.get(selection.operatorId)!.name}: lote limitado a ${picked.length}, quantidade disponível nos filtros selecionados.`);
@@ -48,7 +48,7 @@ export class AssignmentsService {
         if (activeBatch) throw new ConflictException(`${operator.name} ainda precisa encerrar o lote ${activeBatch.batchNumber} de ${category} antes de receber outro.`);
         plan.push({
           operatorId: operator.id, operatorName: operator.name, registrationNumber: operator.registrationNumber, category,
-          vehicleIds: picked.map((line) => line.id), firstLocation: picked[0]?.currentLocation ?? null, lastLocation: picked.at(-1)?.currentLocation ?? null,
+          vehicleIds: picked.map((line) => line.id), locations: [...new Set(picked.map((line) => line.currentLocation))],
         });
       }
       if (available.length) warnings.push(`${available.length} veículo(s) de ${category} permanecem pendentes nesta OS.`);

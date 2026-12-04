@@ -37,7 +37,8 @@ export class OperatorService {
         const found = assignedLines.filter((l) => l.platePreparationStatus === 'FOUND').length;
         const notFound = assignedLines.filter((l) => l.platePreparationStatus === 'NOT_FOUND').length;
         const incomplete = a.vehicleAssignments.map((v) => v.workOrderVehicle).filter((l) => l.status !== 'COMPLETED' && l.status !== 'CANCELLED');
-        return { id: a.id, batchNumber: a.batchNumber, workOrderId: a.workOrderId, code: a.workOrder.code, category: a.category, status: a.status, platePreparationClosedAt: a.platePreparationClosedAt, plateTotal: assignedLines.length, plateFound: found, plateNotFound: notFound, plateRemaining: assignedLines.length - found,
+        const serviceStarted = a.vehicleAssignments.some((v) => v.workOrderVehicle.status === 'IN_PROGRESS' || v.workOrderVehicle.status === 'COMPLETED');
+        return { id: a.id, batchNumber: a.batchNumber, workOrderId: a.workOrderId, code: a.workOrder.code, category: a.category, status: a.status, platePreparationClosedAt: a.platePreparationClosedAt, plateTotal: assignedLines.length, plateFound: found, plateNotFound: notFound, plateRemaining: assignedLines.length - found, serviceStarted,
           servicePending: incomplete.length, serviceInProgress: incomplete.filter((l) => l.status === 'IN_PROGRESS').length,
           servicePendencies: incomplete.map((l) => ({ plate: l.plate, vin: l.vehicle.vin, location: l.currentLocation, status: l.status })) };
       }),
@@ -50,9 +51,9 @@ export class OperatorService {
     const lines = (await this.myLines(user.id)).filter((l) => !needle || l.vehicle.vin.includes(needle) || l.plate.includes(needle) || l.currentLocation.includes(needle));
     return lines
       .sort((a, b) => compareOperatorVehicleOrder(
-        { workOrderCode: a.workOrder.code, plate: a.plate, sequence: a.sequence },
-        { workOrderCode: b.workOrder.code, plate: b.plate, sequence: b.sequence },
-      ))
+          { workOrderCode: a.workOrder.code, location: a.currentLocation, plate: a.plate, sequence: a.sequence },
+          { workOrderCode: b.workOrder.code, location: b.currentLocation, plate: b.plate, sequence: b.sequence },
+        ))
       .map((l) => ({ id: l.id, vin: l.vehicle.vin, plate: l.plate, model: l.vehicle.model, color: l.vehicle.color, client: l.client, location: l.currentLocation, category: l.category, status: l.status, workOrderId: l.workOrderId, workOrder: l.workOrder.code, platePreparationStatus: l.platePreparationStatus, platePreparedAt: l.platePreparedAt, operatorAssignmentId: l.assignments[0]?.operatorAssignment.id }));
   }
 
