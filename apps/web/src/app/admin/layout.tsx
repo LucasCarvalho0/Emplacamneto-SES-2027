@@ -26,6 +26,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const path = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [desktopNavVisible, setDesktopNavVisible] = useState(true);
   const [leaving, setLeaving] = useState(false);
   const me = useQuery({ queryKey: ['me'], queryFn: () => api<{ user: { name: string; role: string } }>('/auth/me') });
   useEffect(() => { if (me.data && me.data.user.role !== 'ADMIN') router.replace('/operator'); }, [me.data, router]);
@@ -35,6 +36,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => { document.body.style.overflow = previousOverflow; };
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false); };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
   }, [open]);
   if (!me.data || me.data.user.role !== 'ADMIN') return <p className="p-8 text-sm text-muted-foreground">Carregando…</p>;
 
@@ -46,19 +53,23 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   };
   return (
     <div className="min-h-screen bg-muted lg:flex">
-      <header className="relative z-20 flex items-center justify-between bg-white p-3 shadow lg:hidden">
-        <button onClick={() => setOpen(!open)} aria-label={open ? 'Fechar menu' : 'Abrir menu'} aria-expanded={open} aria-controls="admin-navigation" className="rounded p-2 hover:bg-muted">{open ? <X /> : <Menu />}</button>
-        <span className="font-plate text-lg font-black tracking-widest text-brand">EMPLACAMENTO SESÉ</span>
+      <header className="sticky top-0 z-20 flex items-center justify-between gap-2 bg-white p-2.5 shadow lg:hidden">
+        <button type="button" onClick={() => setOpen(!open)} aria-label={open ? 'Fechar menu' : 'Abrir menu'} aria-expanded={open} aria-controls="admin-navigation" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">{open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}</button>
+        <span className="min-w-0 truncate text-center font-plate text-base font-black tracking-[0.16em] text-brand">EMPLACAMENTO SESÉ</span>
+        <span aria-hidden="true" className="h-11 w-11 shrink-0" />
       </header>
-      {open && <button aria-label="Fechar menu" className="fixed inset-0 z-30 bg-slate-950/40 backdrop-blur-sm lg:hidden" onClick={() => setOpen(false)} />}
-      <aside id="admin-navigation" className={cn('w-72 shrink-0 flex-col border-r border-border bg-white p-4 lg:sticky lg:top-0 lg:flex lg:h-screen', open ? 'fixed inset-y-0 left-0 z-40 flex h-[100dvh] shadow-2xl lg:static lg:z-auto lg:h-screen lg:shadow-none' : 'hidden lg:flex')}>
-        <div className="mb-3 flex items-center justify-end lg:hidden">
-          <button type="button" onClick={() => setOpen(false)} aria-label="Fechar menu" className="rounded p-2 hover:bg-muted"><X /></button>
+      {open && <button type="button" aria-label="Fechar menu" className="fixed inset-0 z-10 bg-slate-950/40 backdrop-blur-sm lg:hidden" onClick={() => setOpen(false)} />}
+      <aside id="admin-navigation" role={open ? 'dialog' : undefined} aria-label="Navegação administrativa" aria-modal={open || undefined} className={cn('w-[min(18rem,calc(100vw-1rem))] shrink-0 flex-col border-r border-border bg-white p-3 sm:p-4', open ? 'fixed inset-y-0 left-0 z-40 flex h-[100dvh] shadow-2xl lg:static lg:z-auto lg:h-screen lg:shadow-none' : 'hidden', desktopNavVisible ? 'lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-72' : 'lg:flex lg:w-14 lg:px-1')}>
+        <div className={cn('mb-3 flex items-center', desktopNavVisible || open ? 'justify-between' : 'justify-center')}>
+          {(desktopNavVisible || open) && <span className="hidden text-xs font-bold uppercase tracking-wide text-muted-foreground lg:block">Navegação</span>}
+          <button type="button" onClick={() => setDesktopNavVisible((visible) => !visible)} aria-label={desktopNavVisible ? 'Recolher navegação' : 'Abrir navegação'} aria-expanded={desktopNavVisible} aria-controls="admin-navigation" className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-md hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand lg:flex">{desktopNavVisible ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}</button>
+          {open && <button type="button" onClick={() => setOpen(false)} aria-label="Fechar menu" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand lg:hidden"><X className="h-6 w-6" /></button>}
         </div>
-        <PlateBanner compact className="mb-4 border-4" />
-        <nav className="flex-1 space-y-1 overflow-y-auto">
+        {(desktopNavVisible || open) && <>
+          <PlateBanner compact className="mb-4 border-4" />
+        <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto">
           {NAV.map(({ href, label, icon: Icon }) => (
-            <Link key={href} href={href} className={cn('flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium hover:bg-brand-light', (href === '/admin' ? path === href : path.startsWith(href)) && 'bg-brand text-white hover:bg-brand')}>
+            <Link key={href} href={href} onClick={() => setOpen(false)} className={cn('flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium hover:bg-brand-light', (href === '/admin' ? path === href : path.startsWith(href)) && 'bg-brand text-white hover:bg-brand')}>
               <Icon className="h-4 w-4" /> {label}
             </Link>
           ))}
@@ -69,8 +80,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <LogOut className="h-4 w-4" /> {leaving ? 'Saindo…' : 'Sair'}
           </Button>
         </div>
+        </>}
       </aside>
-      <main className="min-w-0 flex-1 p-4 lg:p-8">{children}</main>
+      <main className="min-w-0 flex-1 p-3 sm:p-4 lg:p-8">
+        {children}
+      </main>
     </div>
   );
 }

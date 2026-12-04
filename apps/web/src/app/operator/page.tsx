@@ -143,28 +143,28 @@ export default function OperatorPage() {
 
   return (
     <div className="mx-auto min-h-screen min-h-[100dvh] w-full max-w-2xl bg-white pb-24">
-      <header className="sticky top-0 z-10 border-b-4 border-brand bg-white p-2 sm:p-3">
+      <header className="relative z-10 border-b-4 border-brand bg-white p-2 sm:sticky sm:top-0 sm:p-3">
         <div className="flex items-center justify-between">
           <div className="min-w-0 pr-2"><p className="truncate text-base font-black leading-tight text-brand sm:text-lg">{s?.operator.name ?? '…'}</p><p className="text-[11px] text-muted-foreground sm:text-xs">Matrícula {s?.operator.registrationNumber} · {fmtDate(s?.date)}</p></div>
           <div className="flex shrink-0 items-center gap-1.5"><PwaInstallButton /><Button type="button" variant="outline" size="sm" className="h-9 shrink-0 border-red-200 px-2 text-red-700 hover:bg-red-50 sm:px-3" disabled={leaving} onClick={logout}><LogOut className="h-4 w-4" />{leaving ? 'Saindo…' : 'Sair'}</Button></div>
         </div>
         {s && (<>
-          <div className="mt-2 grid grid-cols-2 gap-1.5 text-center sm:grid-cols-4 sm:gap-2">
-            {([['Total', s.total], ['Feitos', s.completed], ['Pendentes', s.pending], ['Fora', s.outOfSlot]] as const).map(([l, v]) => <div key={l} className="rounded bg-muted p-1"><p className="text-[9px] font-semibold uppercase text-muted-foreground sm:text-[10px]">{l}</p><p className="text-lg font-black sm:text-xl">{v}</p></div>)}
+          <div className="mt-1.5 grid grid-cols-4 gap-1 text-center sm:mt-2 sm:gap-2">
+            {([['Total', s.total], ['Feitos', s.completed], ['Pendentes', s.pending], ['Fora', s.outOfSlot]] as const).map(([l, v]) => <div key={l} className="rounded bg-muted px-1 py-0.5 sm:p-1"><p className="text-[8px] font-semibold uppercase text-muted-foreground sm:text-[10px]">{l}</p><p className="text-base font-black leading-tight sm:text-xl">{v}</p></div>)}
           </div>
-          <div className="mt-2 h-3 overflow-hidden rounded bg-muted"><div className="h-3 bg-emerald-500 transition-all" style={{ width: `${s.percent}%` }} /></div>
-          <p className="text-right text-xs font-semibold">{s.percent}% concluído · {s.assignments.map((a: any) => CATEGORY_LABEL[a.category as 'RETIRA_CHAVE']).filter((v: string, i: number, arr: string[]) => arr.indexOf(v) === i).join(' / ')}</p>
+          <div className="mt-1.5 h-2 overflow-hidden rounded bg-muted sm:mt-2 sm:h-3"><div className="h-full bg-emerald-500 transition-all" style={{ width: `${s.percent}%` }} /></div>
+          <p className="text-right text-[10px] font-semibold leading-tight sm:text-xs">{s.percent}% concluído · {s.assignments.map((a: any) => CATEGORY_LABEL[a.category as 'RETIRA_CHAVE']).filter((v: string, i: number, arr: string[]) => arr.indexOf(v) === i).join(' / ')}</p>
         </>)}
         {s?.platePreparationComplete ? (
-          <div className="mt-3 rounded-xl border border-border bg-white p-3 shadow-sm sm:p-4">
-            <h2 className="text-base font-black text-brand sm:text-lg">Consultar chassi do emplacamento</h2>
-            <form className="mt-3 flex min-h-14 min-w-0 items-stretch overflow-hidden rounded-xl border-2 border-brand" onSubmit={(e) => e.preventDefault()}>
-              <ScanLine className="mx-3 h-5 w-5 shrink-0 self-center text-brand sm:mx-4 sm:h-6 sm:w-6" />
+          <div className="mt-2 rounded-xl border border-border bg-white p-2 shadow-sm sm:mt-3 sm:p-4">
+            <h2 className="text-sm font-black text-brand sm:text-lg">Consultar chassi do emplacamento</h2>
+            <form className="mt-2 flex min-h-11 min-w-0 items-stretch overflow-hidden rounded-xl border-2 border-brand sm:mt-3 sm:min-h-14" onSubmit={(e) => e.preventDefault()}>
+              <ScanLine className="mx-2 h-5 w-5 shrink-0 self-center text-brand sm:mx-4 sm:h-6 sm:w-6" />
               <input ref={scanRef} value={scanValue} onChange={(e) => setScanValue(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} inputMode="text" autoComplete="off" autoCapitalize="characters" spellCheck={false} aria-label="Ler chassi (VIN)" placeholder="Ler o chassi (VIN)"
-                className="min-w-0 flex-1 bg-transparent py-3 text-base font-semibold tracking-wide outline-none sm:text-lg sm:tracking-wider" />
-              <Button type="button" disabled={busy || !normalizeVin(scanValue)} onClick={() => submitScan(scanValue)} className="h-auto min-h-14 min-w-[6.5rem] shrink-0 items-center justify-center rounded-l-none rounded-r-[0.6rem] px-3 sm:min-w-[8rem] sm:px-6"><Search className="h-5 w-5" /><span>Buscar</span></Button>
+                className="min-w-0 flex-1 bg-transparent py-2 text-sm font-semibold tracking-wide outline-none sm:py-3 sm:text-lg sm:tracking-wider" />
+              <Button type="button" disabled={busy || !normalizeVin(scanValue)} onClick={() => submitScan(scanValue)} className="h-auto min-h-11 min-w-[5.5rem] shrink-0 items-center justify-center rounded-l-none rounded-r-[0.6rem] px-2 sm:min-h-14 sm:min-w-[8rem] sm:px-6"><Search className="h-5 w-5" /><span>Buscar</span></Button>
             </form>
-            <p className="mt-2 text-xs text-muted-foreground">Leia ou digite o VIN e toque em Buscar para conferir se o veiculo esta na sua OS.</p>
+            <p className="mt-1 text-[10px] leading-tight text-muted-foreground sm:mt-2 sm:text-xs">Leia ou digite o VIN e toque em Buscar para conferir se o veiculo esta na sua OS.</p>
           </div>
         ) : s ? (
           <div className="mt-2 rounded-lg bg-amber-50 p-2 text-center text-xs font-semibold text-amber-800 sm:text-sm">Separe e confirme as placas da OS antes de iniciar o emplacamento.</div>
@@ -176,10 +176,10 @@ export default function OperatorPage() {
       <div className="p-2 sm:p-3">
         {operatorLoadError && <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3" role="alert"><ErrorNote error={operatorLoadError} /><Button type="button" variant="outline" size="sm" className="mt-2" onClick={retryOperatorData}>Tentar carregar novamente</Button></div>}
         {summary.isError ? null : s && !s.platePreparationComplete ? (
-          <div className="space-y-4">
-            <div className="rounded-xl border border-brand/20 bg-blue-50 p-3 sm:p-4">
-              <h2 className="text-lg font-black text-brand">1. Separar placas</h2>
-              <p className="mt-1 text-sm text-slate-700">Procure cada placa na lista em ordem alfab&eacute;tica. Confirme quando encontrar; as placas confirmadas saem da lista. A separa&ccedil;&atilde;o s&oacute; pode ser conclu&iacute;da quando todas forem confirmadas.</p>
+          <div className="space-y-3 sm:space-y-4">
+            <div className="rounded-xl border border-brand/20 bg-blue-50 p-2 sm:p-4">
+              <h2 className="text-base font-black text-brand sm:text-lg">1. Separar placas</h2>
+              <p className="mt-1 text-xs leading-snug text-slate-700 sm:text-sm">Procure cada placa na lista em ordem alfab&eacute;tica. Confirme quando encontrar; as placas confirmadas saem da lista. A separa&ccedil;&atilde;o s&oacute; pode ser conclu&iacute;da quando todas forem confirmadas.</p>
             </div>
             <Input placeholder="Pesquisar placa, chassi ou vaga" value={search} onChange={(e) => setSearch(e.target.value)} />
             {[...preparationOrders.values()].map((order) => {
@@ -188,7 +188,7 @@ export default function OperatorPage() {
                 <section key={order.workOrderId} className="overflow-hidden rounded-xl border border-border bg-white shadow-sm">
                   <div className="border-b bg-muted p-3">
                     <h3 className="font-bold text-brand">OS {order.code}</h3>
-                    <div className="mt-3 space-y-3">
+                    <div className="mt-2 space-y-2 sm:mt-3 sm:space-y-3">
                       {order.assignments.map((a: any) => (
                         <div key={a.id}>
                           <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold">{CATEGORY_LABEL[a.category as 'RETIRA_CHAVE']} · LOTE {a.batchNumber}</p><p className="text-xs font-bold">{a.plateFound} de {a.plateTotal} encontradas</p></div>
@@ -198,12 +198,12 @@ export default function OperatorPage() {
                       ))}
                     </div>
                   </div>
-                  <div className="space-y-3 p-3">
+                  <div className="space-y-2 p-2 sm:space-y-3 sm:p-3">
                     <ul className="divide-y rounded-lg border">
                       {plates.map((v, i) => (
-                        <li key={v.id} className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between">
-                          <div className="min-w-0"><p className="text-[11px] text-muted-foreground">#{i + 1} &middot; PLACA</p><p className="break-all text-2xl font-black tracking-wider text-brand">{v.plate}</p><p className="break-all font-mono text-xs text-muted-foreground">{v.vin} &middot; Vaga {v.location}</p><p className="text-[11px] uppercase text-muted-foreground">{CATEGORY_LABEL[v.category as 'RETIRA_CHAVE']}</p>{v.platePreparationStatus === 'NOT_FOUND' && <p className="mt-1 text-xs font-bold text-red-700">Ainda n&atilde;o localizada</p>}</div>
-                          <div className="grid grid-cols-1 gap-2 sm:w-auto sm:grid-cols-2">
+                        <li key={v.id} className="flex flex-col gap-1.5 p-2 sm:flex-row sm:items-center sm:justify-between sm:gap-2 sm:p-3">
+                          <div className="min-w-0"><p className="text-[10px] text-muted-foreground sm:text-[11px]">#{i + 1} &middot; PLACA</p><p className="break-all text-2xl font-black leading-tight tracking-wider text-brand sm:text-3xl">{v.plate}</p><p className="break-all font-mono text-[11px] leading-tight text-muted-foreground sm:text-xs">{v.vin} &middot; Vaga {v.location}</p><p className="text-[10px] uppercase text-muted-foreground sm:text-[11px]">{CATEGORY_LABEL[v.category as 'RETIRA_CHAVE']}</p>{v.platePreparationStatus === 'NOT_FOUND' && <p className="mt-1 text-xs font-bold text-red-700">Ainda n&atilde;o localizada</p>}</div>
+                          <div className="grid grid-cols-2 gap-1.5 sm:w-auto sm:gap-2">
                             <Button type="button" size="sm" disabled={plateCheck.isPending} onClick={() => plateCheck.mutate({ id: v.id, status: 'FOUND' })}>{v.platePreparationStatus === 'NOT_FOUND' ? 'ENCONTREI DEPOIS' : 'ENCONTREI A PLACA'}</Button>
                             {v.platePreparationStatus !== 'NOT_FOUND' && <Button type="button" size="sm" variant="outline" disabled={plateCheck.isPending} onClick={() => plateCheck.mutate({ id: v.id, status: 'NOT_FOUND' })}>NAO ENCONTREI</Button>}
                           </div>
@@ -237,16 +237,16 @@ export default function OperatorPage() {
               {[...vehiclesByWorkOrder.values()].map((group) => (
                 <section key={group.code} className="space-y-2">
                   <h2 className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-black text-brand">OS {group.code} &middot; placas em ordem alfab&eacute;tica</h2>
-                  <ul className="space-y-3">
+                  <ul className="space-y-2 sm:space-y-3">
                     {group.vehicles.map((v, i) => (
-                      <li key={v.id} className={cn('rounded-xl border-2 p-3', v.status === 'COMPLETED' ? 'border-emerald-200 bg-emerald-50/40 opacity-70' : v.status === 'IN_PROGRESS' ? 'border-amber-400 bg-amber-50' : v.status === 'OUT_OF_SLOT' ? 'border-orange-400 bg-orange-50' : 'border-border')}>
+                      <li key={v.id} className={cn('rounded-xl border-2 p-2 sm:p-3', v.status === 'COMPLETED' ? 'border-emerald-200 bg-emerald-50/40 opacity-70' : v.status === 'IN_PROGRESS' ? 'border-amber-400 bg-amber-50' : v.status === 'OUT_OF_SLOT' ? 'border-orange-400 bg-orange-50' : 'border-border')}>
                         <div className="flex min-w-0 items-start justify-between gap-2">
-                          <div className="min-w-0"><p className="text-[11px] text-muted-foreground sm:text-xs">#{i + 1} &middot; VAGA</p><p className="break-all text-2xl font-black text-brand sm:text-3xl">{v.location}</p></div>
-                          <div className="shrink-0 text-right"><StatusBadge status={v.status} /><p className="mt-1 text-xl font-black tracking-wider sm:text-2xl sm:tracking-widest">{v.plate}</p></div>
+                          <div className="min-w-0"><p className="text-[10px] text-muted-foreground sm:text-xs">#{i + 1} &middot; VAGA</p><p className="break-all text-2xl font-black leading-tight text-brand sm:text-3xl">{v.location}</p></div>
+                          <div className="shrink-0 text-right"><StatusBadge status={v.status} /><p className="mt-0.5 text-xl font-black leading-tight tracking-wider sm:mt-1 sm:text-2xl sm:tracking-widest">{v.plate}</p></div>
                         </div>
-                        <p className="mt-1 break-all font-mono text-sm font-semibold">{v.vin}</p>
+                        <p className="mt-1 break-all font-mono text-xs font-semibold sm:text-sm">{v.vin}</p>
                         <p className="break-words text-sm">{v.model} &middot; {v.color} &middot; {v.client}</p>
-                        <p className="text-[11px] uppercase text-muted-foreground">{CATEGORY_LABEL[v.category as 'RETIRA_CHAVE']}</p>
+                        <p className="text-[10px] uppercase text-muted-foreground sm:text-[11px]">{CATEGORY_LABEL[v.category as 'RETIRA_CHAVE']}</p>
                         {v.status === 'ASSIGNED' && <Button variant="outline" size="lg" className="mt-2 w-full border-orange-500 text-orange-700 hover:bg-orange-50" onClick={() => setOos({ v, note: '', operationId: crypto.randomUUID() })}><MapPinOff className="h-5 w-5" /> INFORMAR FORA DE VAGA</Button>}
                       </li>
                     ))}
