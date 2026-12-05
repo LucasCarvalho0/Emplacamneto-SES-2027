@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Eye, EyeOff, X } from 'lucide-react';
+import { BriefcaseBusiness, Eye, EyeOff, History, IdCard, KeyRound, ShieldCheck, UserPlus, Users, X } from 'lucide-react';
 import { z } from 'zod';
 import { createUserSchema, resetPasswordSchema, updateUserSchema, type CreateUserInput } from '@sese/shared';
 import { api } from '@/lib/api';
@@ -61,34 +61,52 @@ export default function OperatorsPage() {
   return (
     <>
       <PageTitle title="Usuários e acessos" subtitle="Administradores podem cadastrar outros administradores e operadores. Desativar bloqueia o acesso, mas preserva todo o histórico." />
-      <div className="grid gap-4 xl:grid-cols-3">
-        <Card>
-          <CardHeader>Novo cadastro</CardHeader>
-          <CardContent>
-            <form className="space-y-3" onSubmit={handleSubmit((v) => create.mutate(v))} noValidate>
-              <div><Label>Perfil</Label><select className="h-10 w-full rounded-md border px-3 text-sm" {...register('role')}><option value="OPERATOR">Operador (login por matrícula)</option><option value="ADMIN">Administrativo (login por e-mail)</option></select></div>
-              <div><Label>Nome completo</Label><Input {...register('name')} /><FieldError msg={errors.name?.message} /></div>
-              {role === 'OPERATOR' ? <div><Label>Matrícula</Label><Input {...register('registrationNumber')} /><FieldError msg={errors.registrationNumber?.message} /></div>
-                : <div><Label>E-mail</Label><Input type="email" {...register('email')} /><FieldError msg={errors.email?.message} /></div>}
-              <div>
-                <Label htmlFor="initial-password">Senha inicial</Label>
-                <div className="relative">
-                  <Input id="initial-password" type={showInitialPassword ? 'text' : 'password'} autoComplete="new-password" className="pr-11" {...register('password')} />
-                  <button
-                    type="button"
-                    onClick={() => setShowInitialPassword((visible) => !visible)}
-                    aria-label={showInitialPassword ? 'Ocultar senha' : 'Mostrar senha'}
-                    aria-pressed={showInitialPassword}
-                    aria-controls="initial-password"
-                    className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
-                  >
-                    {showInitialPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
-                  </button>
-                </div>
-                <FieldError msg={errors.password?.message} />
+      <div className="grid gap-5 xl:grid-cols-3">
+        <Card className="min-w-0 overflow-hidden border-0 shadow-lg ring-1 ring-slate-200 xl:col-span-1">
+          <div className="relative overflow-hidden bg-gradient-to-br from-slate-950 via-blue-950 to-brand px-5 py-6 text-white sm:px-6">
+            <div className="absolute -right-10 -top-12 h-40 w-40 rounded-full border-[24px] border-white/5" />
+            <div className="absolute -bottom-16 right-16 h-36 w-36 rounded-full bg-cyan-400/10 blur-2xl" />
+            <div className="relative flex items-start gap-4">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/15 bg-white/10 shadow-inner"><UserPlus className="h-6 w-6 text-cyan-200" /></div>
+              <div><p className="text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-200">Gestão de acessos</p><h2 className="mt-1 text-2xl font-black tracking-tight">Novo cadastro</h2><p className="mt-1 max-w-sm text-sm leading-relaxed text-blue-100/80">Crie um acesso seguro para integrar um novo colaborador à operação.</p></div>
+            </div>
+            <div className="relative mt-5 flex flex-wrap gap-2 text-[11px] font-semibold">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1.5"><ShieldCheck className="h-3.5 w-3.5 text-emerald-300" /> Acesso individual</span>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1.5"><KeyRound className="h-3.5 w-3.5 text-cyan-200" /> Senha inicial</span>
+            </div>
+          </div>
+          <CardContent className="p-5 sm:p-6">
+            <form className="space-y-5" onSubmit={handleSubmit((v) => create.mutate(v))} noValidate>
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 text-sm font-bold text-slate-800"><BriefcaseBusiness className="h-4 w-4 text-brand" /> Perfil de acesso</div>
+                <select aria-label="Perfil de acesso" className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-800 shadow-sm outline-none transition focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/15" {...register('role')}>
+                  <option value="OPERATOR">Operador · acesso por matrícula</option><option value="ADMIN">Administrativo · acesso por e-mail</option>
+                </select>
+                <p className="text-xs leading-relaxed text-muted-foreground">{role === 'OPERATOR' ? 'O operador usará sua matrícula para entrar e registrar os emplacamentos.' : 'O administrativo usará seu e-mail para acessar o painel de gestão.'}</p>
               </div>
-              <Button type="submit" disabled={create.isPending}>Cadastrar</Button>
+              <div className="h-px bg-slate-100" />
+              <div className="space-y-4">
+                <div className="flex items-center gap-2 text-sm font-bold text-slate-800"><Users className="h-4 w-4 text-brand" /> Dados do colaborador</div>
+                <div><Label htmlFor="new-user-name">Nome completo</Label><Input id="new-user-name" autoComplete="name" className="h-11 rounded-xl" placeholder="Ex.: Ana Souza" {...register('name')} /><FieldError msg={errors.name?.message} /></div>
+                {role === 'OPERATOR'
+                  ? <div><Label htmlFor="new-user-registration">Matrícula</Label><div className="relative"><IdCard className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" /><Input id="new-user-registration" className="h-11 rounded-xl pl-10" placeholder="Informe a matrícula" {...register('registrationNumber')} /></div><FieldError msg={errors.registrationNumber?.message} /></div>
+                  : <div><Label htmlFor="new-user-email">E-mail corporativo</Label><Input id="new-user-email" type="email" autoComplete="email" className="h-11 rounded-xl" placeholder="nome@empresa.com.br" {...register('email')} /><FieldError msg={errors.email?.message} /></div>}
+                <div>
+                  <Label htmlFor="initial-password">Senha inicial</Label>
+                  <div className="relative">
+                    <KeyRound className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                    <Input id="initial-password" type={showInitialPassword ? 'text' : 'password'} autoComplete="new-password" className="h-11 rounded-xl pl-10 pr-11" placeholder="Crie uma senha segura" {...register('password')} />
+                    <button type="button" onClick={() => setShowInitialPassword((visible) => !visible)} aria-label={showInitialPassword ? 'Ocultar senha' : 'Mostrar senha'} aria-pressed={showInitialPassword} aria-controls="initial-password" className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-xl text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand">
+                      {showInitialPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+                    </button>
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-muted-foreground">Mínimo de 8 caracteres. O colaborador poderá usar esta senha no primeiro acesso.</p>
+                  <FieldError msg={errors.password?.message} />
+                </div>
+              </div>
               <ErrorNote error={create.error} />
+              {create.isSuccess && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-800">Acesso cadastrado com sucesso. Já está disponível na lista de usuários.</p>}
+              <Button type="submit" disabled={create.isPending} className="h-12 w-full rounded-xl text-base shadow-md shadow-brand/20"><UserPlus className="h-4 w-4" />{create.isPending ? 'Criando acesso...' : 'Cadastrar colaborador'}</Button>
             </form>
           </CardContent>
         </Card>
@@ -108,7 +126,7 @@ export default function OperatorsPage() {
                   <Button size="sm" variant="outline" className="w-full px-2 text-xs" onClick={() => openEdit(u)}>Editar</Button>
                   <Button size="sm" variant="outline" className="w-full px-2 text-xs" onClick={() => toggle.mutate(u)}>{u.active ? 'Desativar' : 'Reativar'}</Button>
                   <Button size="sm" variant="outline" className="w-full px-2 text-xs" onClick={() => openReset(u)}>Redefinir senha</Button>
-                  {u.role === 'OPERATOR' && <Button size="sm" variant="ghost" className="w-full px-2 text-xs" onClick={() => showHist.mutate(u)}>Hist&oacute;rico</Button>}
+                  {u.role === 'OPERATOR' && <Button type="button" size="sm" variant="outline" className="w-full border-brand/30 px-2 text-xs text-brand hover:bg-blue-50" disabled={showHist.isPending} onClick={() => showHist.mutate(u)}><History className="h-3.5 w-3.5" />{showHist.isPending ? 'Carregando...' : 'Ver histórico'}</Button>}
                 </div>
               </article>
             ))}
@@ -118,7 +136,7 @@ export default function OperatorsPage() {
             <Table><thead><tr><Th>Nome</Th><Th>Perfil</Th><Th>Matrícula / e-mail</Th><Th>&Uacute;ltimo acesso</Th><Th>Situação</Th><Th /></tr></thead>
               <tbody>{(users.data ?? []).map((u) => (
                 <tr key={u.id}><Td>{u.name}</Td><Td>{u.role === 'ADMIN' ? 'Administrativo' : 'Operador'}</Td><Td>{u.registrationNumber ?? u.email}</Td><Td>{fmtDateTime(u.lastLoginAt)}</Td><Td>{u.active ? 'Ativo' : 'Inativo'}</Td>
-                  <Td><div className="flex flex-wrap gap-1"><Button size="sm" variant="outline" onClick={() => openEdit(u)}>Editar</Button><Button size="sm" variant="outline" onClick={() => toggle.mutate(u)}>{u.active ? 'Desativar' : 'Reativar'}</Button><Button size="sm" variant="outline" onClick={() => openReset(u)}>Redefinir senha</Button>{u.role === 'OPERATOR' && <Button size="sm" variant="ghost" onClick={() => showHist.mutate(u)}>Hist&oacute;rico</Button>}</div></Td></tr>
+                  <Td><div className="flex flex-wrap gap-1"><Button size="sm" variant="outline" onClick={() => openEdit(u)}>Editar</Button><Button size="sm" variant="outline" onClick={() => toggle.mutate(u)}>{u.active ? 'Desativar' : 'Reativar'}</Button><Button size="sm" variant="outline" onClick={() => openReset(u)}>Redefinir senha</Button>{u.role === 'OPERATOR' && <Button type="button" size="sm" variant="outline" className="border-brand/30 text-brand hover:bg-blue-50" disabled={showHist.isPending} onClick={() => showHist.mutate(u)}><History className="h-3.5 w-3.5" />{showHist.isPending ? 'Carregando...' : 'Ver histórico'}</Button>}</div></Td></tr>
               ))}</tbody></Table>
           </div>
           <ErrorNote error={toggle.error ?? showHist.error} />
@@ -191,25 +209,48 @@ export default function OperatorsPage() {
         </div>
       )}
       {hist && (
-        <Card className="mt-4 min-w-0 overflow-hidden">
-          <CardHeader className="flex items-start justify-between gap-3"><span className="min-w-0 break-words">Hist&oacute;rico &mdash; {hist.u.name}</span><button className="shrink-0 text-sm" onClick={() => setHist(null)}>Fechar</button></CardHeader>
-          <div className="space-y-3 p-3 md:hidden">
-            {hist.h.services.map((s: any) => (
-              <article key={s.id} className="min-w-0 rounded-lg border border-border p-3 text-sm">
-                <p><span className="text-xs text-muted-foreground">OS</span><br /><b>{s.workOrderVehicle.workOrder.code}</b></p>
-                <p className="mt-2 break-all font-mono text-xs">{s.workOrderVehicle.vehicle.vin}</p>
-                <p className="mt-1">Placa: <b>{s.workOrderVehicle.plate}</b></p>
-                <p className="mt-2 text-xs text-muted-foreground">In&iacute;cio: {fmtDateTime(s.startedAt)}</p>
-                <p className="text-xs text-muted-foreground">Conclus&atilde;o: {fmtDateTime(s.completedAt)}</p>
-              </article>
-            ))}
-            {hist.h.services.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Nenhum servi&ccedil;o no hist&oacute;rico.</p>}
-          </div>
-          <div className="hidden md:block">
-            <Table><thead><tr><Th>OS</Th><Th>Chassi</Th><Th>Placa</Th><Th>In&iacute;cio</Th><Th>Conclus&atilde;o</Th></tr></thead>
-              <tbody>{hist.h.services.map((s: any) => <tr key={s.id}><Td>{s.workOrderVehicle.workOrder.code}</Td><Td className="break-all font-mono text-xs">{s.workOrderVehicle.vehicle.vin}</Td><Td>{s.workOrderVehicle.plate}</Td><Td>{fmtDateTime(s.startedAt)}</Td><Td>{fmtDateTime(s.completedAt)}</Td></tr>)}</tbody></Table>
-          </div>
-        </Card>
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/70 p-3 backdrop-blur-sm sm:p-6" role="dialog" aria-modal="true" aria-labelledby="operator-history-title">
+          <section className="flex max-h-[92dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-slate-50 shadow-2xl ring-1 ring-white/20">
+            <header className="relative overflow-hidden bg-gradient-to-r from-slate-950 via-blue-950 to-brand px-5 py-5 text-white sm:px-7">
+              <div className="absolute -right-4 -top-16 h-48 w-48 rounded-full border-[26px] border-white/5" />
+              <div className="relative flex items-start justify-between gap-4">
+                <div className="flex min-w-0 items-start gap-3">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10"><History className="h-5 w-5 text-cyan-200" /></div>
+                  <div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-200">Registro do colaborador</p><h2 id="operator-history-title" className="mt-1 break-words text-xl font-black sm:text-2xl">Histórico de {hist.u.name}</h2><p className="mt-1 text-xs text-blue-100/80">Matrícula {hist.u.registrationNumber ?? 'não informada'} · atividades e encerramentos registrados</p></div>
+                </div>
+                <Button type="button" variant="outline" size="icon" aria-label="Fechar histórico" className="shrink-0 border-white/30 bg-white/10 text-white hover:bg-white/20" onClick={() => setHist(null)}><X className="h-5 w-5" /></Button>
+              </div>
+            </header>
+            <div className="grid shrink-0 grid-cols-2 gap-3 border-b border-slate-200 bg-white p-4 sm:grid-cols-4 sm:px-7">
+              <div className="rounded-xl bg-blue-50 p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-blue-700">Veículos atendidos</p><p className="mt-1 text-2xl font-black text-slate-900">{hist.h.services.length}</p></div>
+              <div className="rounded-xl bg-emerald-50 p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">Concluídos</p><p className="mt-1 text-2xl font-black text-slate-900">{hist.h.services.filter((s: any) => s.completedAt).length}</p></div>
+              <div className="rounded-xl bg-violet-50 p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-violet-700">Lotes encerrados</p><p className="mt-1 text-2xl font-black text-slate-900">{hist.h.closures.length}</p></div>
+              <div className="rounded-xl bg-amber-50 p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-amber-700">Pendentes no histórico</p><p className="mt-1 text-2xl font-black text-slate-900">{hist.h.services.filter((s: any) => !s.completedAt).length}</p></div>
+            </div>
+            <div className="min-h-0 space-y-5 overflow-y-auto p-4 sm:p-7">
+              <section>
+                <div className="mb-3 flex items-center justify-between gap-3"><div><h3 className="font-bold text-slate-900">Emplacamentos</h3><p className="text-xs text-muted-foreground">Registros mais recentes primeiro</p></div><span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-bold text-blue-800">{hist.h.services.length} registros</span></div>
+                {hist.h.services.length ? <div className="space-y-2">
+                  {hist.h.services.map((s: any) => (
+                    <article key={s.id} className="grid gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:grid-cols-[1fr_auto] sm:items-center sm:p-4">
+                      <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-bold text-slate-700">OS {s.workOrderVehicle.workOrder.code}</span><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${s.completedAt ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>{s.completedAt ? 'Concluído' : 'Em andamento'}</span></div><p className="mt-2 break-all font-mono text-xs text-slate-600">{s.workOrderVehicle.vehicle.vin}</p><p className="mt-1 text-sm font-bold text-slate-900">Placa {s.workOrderVehicle.plate}</p></div>
+                      <div className="grid grid-cols-2 gap-3 text-xs sm:min-w-48 sm:grid-cols-1 sm:text-right"><p><span className="block text-slate-400">Início</span><b>{fmtDateTime(s.startedAt)}</b></p><p><span className="block text-slate-400">Conclusão</span><b>{fmtDateTime(s.completedAt)}</b></p></div>
+                    </article>
+                  ))}
+                </div> : <p className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-muted-foreground">Nenhum emplacamento registrado para este funcionário.</p>}
+              </section>
+              <section>
+                <div className="mb-3 flex items-center justify-between gap-3"><div><h3 className="font-bold text-slate-900">Encerramentos de lote</h3><p className="text-xs text-muted-foreground">Resumo dos lotes finalizados pelo operador</p></div><span className="rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-violet-800">{hist.h.closures.length} registros</span></div>
+                {hist.h.closures.length ? <div className="space-y-2">
+                  {hist.h.closures.map((c: any) => (
+                    <article key={c.id} className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex flex-wrap items-center gap-2"><span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-bold text-slate-700">OS {c.workOrder.code}</span><span className="rounded-md bg-violet-50 px-2 py-1 text-xs font-bold text-violet-800">{c.category}</span></div><span className="text-xs font-semibold text-slate-500">{fmtDateTime(c.closedAt)}</span></div><p className="mt-3 text-sm font-semibold text-slate-800">{c.totalCompleted} de {c.totalAssigned} veículos concluídos</p>{c.closeReason && <p className="mt-2 rounded-lg bg-amber-50 p-3 text-xs leading-relaxed text-amber-950"><b>Justificativa:</b> {c.closeReason}</p>}</article>
+                  ))}
+                </div> : <p className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-muted-foreground">Nenhum lote encerrado registrado.</p>}
+              </section>
+            </div>
+            <footer className="flex shrink-0 justify-end border-t border-slate-200 bg-white p-3 sm:px-7"><Button type="button" onClick={() => setHist(null)}>Fechar histórico</Button></footer>
+          </section>
+        </div>
       )}
     </>
   );

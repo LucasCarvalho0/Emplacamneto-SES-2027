@@ -288,7 +288,21 @@ export default function OperatorPage() {
           {result.code === 'CONFIRM_FINISH' && result.vehicle && (
             <Button size="lg" className="h-20 w-full max-w-md bg-white text-2xl text-blue-800 hover:bg-white/90" disabled={busy} onClick={() => { const id = result.vehicle!.id; setResult(null); call({ kind: 'complete', id, operationId: crypto.randomUUID() }); }}>CONFIRMAR CONCLUSÃO</Button>
           )}
-          <Button size="lg" variant="ghost" className="text-white hover:bg-white/20" onClick={dismiss}>{result.code === 'CONFIRM_FINISH' || result.code === 'CONFIRM_START' ? 'Voltar' : 'OK'}</Button>
+          <Button
+            type="button"
+            size="lg"
+            variant={result.code === 'CONFIRM_FINISH' || result.code === 'CONFIRM_START' ? 'outline' : 'default'}
+            className={cn(
+              'h-16 w-full max-w-md text-xl font-black shadow-lg sm:h-20 sm:text-2xl',
+              result.code === 'CONFIRM_FINISH' || result.code === 'CONFIRM_START'
+                ? 'border-2 border-white bg-transparent text-white hover:bg-white/20'
+                : 'border-2 border-white bg-white text-slate-900 hover:bg-white/90',
+            )}
+            aria-label={result.code === 'CONFIRM_FINISH' || result.code === 'CONFIRM_START' ? 'Voltar para a leitura' : 'OK, voltar para a leitura'}
+            onClick={dismiss}
+          >
+            {result.code === 'CONFIRM_FINISH' || result.code === 'CONFIRM_START' ? 'VOLTAR' : 'OK — VOLTAR À LEITURA'}
+          </Button>
         </div>
       )}
 
@@ -310,8 +324,8 @@ export default function OperatorPage() {
             <p>Vaga informada na OS: <b className="text-2xl">{oos.v.location}</b></p>
             <p className="font-mono text-sm">{oos.v.vin} · {oos.v.plate}</p>
             <Input placeholder="Observação (opcional)" value={oos.note} onChange={(e) => setOos({ ...oos, note: e.target.value })} maxLength={500} />
-            <Button size="lg" variant="danger" className="w-full" onClick={reportOos}>CONFIRMAR: NÃO ENCONTREI O VEÍCULO</Button>
-            <Button size="lg" variant="ghost" className="w-full" onClick={() => setOos(null)}>Voltar</Button>
+            <Button type="button" size="lg" variant="danger" className="w-full text-base sm:text-lg" onClick={reportOos}>FORA DE VAGA</Button>
+            <Button type="button" size="lg" className="w-full border-2 border-white bg-brand text-white hover:bg-brand-dark" onClick={() => setOos(null)}>Voltar</Button>
           </div>
         </div>
       )}
