@@ -35,7 +35,7 @@ export class DashboardService {
     const assignments = await this.prisma.operatorAssignment.findMany({
       where: { workOrder: { status: 'OPEN' } },
       include: {
-        operator: { select: { name: true, registrationNumber: true } }, workOrder: { select: { code: true } }, closure: true,
+        operator: { select: { name: true, registrationNumber: true } }, workOrder: { select: { code: true, serviceDate: true } }, closure: true,
         vehicleAssignments: { where: { status: 'ACTIVE' }, include: { workOrderVehicle: { include: { service: true, vehicle: { select: { vin: true } } } } } },
       },
     });
@@ -52,23 +52,17 @@ export class DashboardService {
       const lastActivity = times.length ? new Date(Math.max(...times.map((time) => time.getTime()))) : null;
       const hourlyProduction: { from: Date; to: Date; completed: number }[] = [];
       if (startedAt) {
-        // Bucket by São Paulo clock hour, anchored at the operator's first vehicle start.
-        const hourMs = 60 * 60 * 1000;
-        const saoPauloOffsetMs = 3 * hourMs;
-        const hourKey = (date: Date) => Math.floor((date.getTime() - saoPauloOffsetMs) / hourMs);
-        const firstHour = hourKey(startedAt);
-        const endTime = a.status === 'ACTIVE' ? new Date() : (lastActivity ?? startedAt);
-        const lastHour = Math.max(firstHour, hourKey(endTime));
-        const completedByHour = new Map<number, number>();
-        for (const line of lines) {
-          if (line.service?.completedAt) {
-            const key = hourKey(line.service.completedAt);
-            completedByHour.set(key, (completedByHour.get(key) ?? 0) + 1);
-          }
-        }
-        for (let key = firstHour; key <= lastHour; key += 1) {
-          const from = new Date(key * hourMs + saoPauloOffsetMs);
-          hourlyProduction.push({ from, to: new Date(from.getTime() + hourMs), completed: completedByHour.get(key) ?? 0 });
+        // Expediente hora a hora em São Paulo: 07:00–15:40, com o último bloco reduzido.
+        const [year, month, day] = a.workOrder.serviceDate.toISOString().slice(0, 10).split('-').map(Number);
+        const saoPauloUtcOffset = 3;
+        for (let hour = 7; hour <= 15; hour += 1) {
+          const from = new Date(Date.UTC(year, month - 1, day, hour + saoPauloUtcOffset, 0));
+          const to = new Date(Date.UTC(year, month - 1, day, hour + saoPauloUtcOffset + (hour === 15 ? 0 : 1), hour === 15 ? 40 : 0));
+          const completed = lines.filter((line) => {
+            const completedAt = line.service?.completedAt?.getTime();
+            return completedAt != null && completedAt >= from.getTime() && completedAt < to.getTime();
+          }).length;
+          hourlyProduction.push({ from, to, completed });
         }
       }
       return {
