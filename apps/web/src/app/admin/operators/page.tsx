@@ -18,11 +18,12 @@ const resetFormSchema = resetPasswordSchema.extend({ confirmation: z.string().mi
   .refine((v) => v.password === v.confirmation, { path: ['confirmation'], message: 'As senhas não conferem' });
 type UpdateUserInput = z.infer<typeof updateUserSchema>;
 type ResetFormInput = z.infer<typeof resetFormSchema>;
+const shiftLabel = (shift?: string | null) => shift === 'FIRST' ? '1º turno' : shift === 'SECOND' ? '2º turno' : '—';
 
 export default function OperatorsPage() {
   const qc = useQueryClient();
   const users = useQuery({ queryKey: ['users'], queryFn: () => api<any[]>('/users') });
-  const { register, handleSubmit, reset, watch, formState: { errors } } = useForm<CreateUserInput>({ resolver: zodResolver(createUserSchema), defaultValues: { role: 'OPERATOR' } });
+  const { register, handleSubmit, reset, watch, formState: { errors } } = useForm<CreateUserInput>({ resolver: zodResolver(createUserSchema), defaultValues: { role: 'OPERATOR', shift: 'FIRST' } });
   const editForm = useForm<UpdateUserInput>({ resolver: zodResolver(updateUserSchema) });
   const resetForm = useForm<ResetFormInput>({ resolver: zodResolver(resetFormSchema) });
   const role = watch('role');
@@ -31,7 +32,7 @@ export default function OperatorsPage() {
   const [passwordSaved, setPasswordSaved] = useState(false);
   const [showResetPassword, setShowResetPassword] = useState(false);
   const [showResetConfirmation, setShowResetConfirmation] = useState(false);
-  const create = useMutation({ mutationFn: (v: CreateUserInput) => api('/users', { method: 'POST', json: v }), onSuccess: () => { reset({ role: 'OPERATOR' } as any); qc.invalidateQueries({ queryKey: ['users'] }); } });
+  const create = useMutation({ mutationFn: (v: CreateUserInput) => api('/users', { method: 'POST', json: v }), onSuccess: () => { reset({ role: 'OPERATOR', shift: 'FIRST' }); qc.invalidateQueries({ queryKey: ['users'] }); } });
   const toggle = useMutation({ mutationFn: (u: any) => api(`/users/${u.id}`, { method: 'PATCH', json: { active: !u.active } }), onSuccess: () => qc.invalidateQueries({ queryKey: ['users'] }) });
   const edit = useMutation({
     mutationFn: ({ id, data }: { id: string; data: UpdateUserInput }) => api(`/users/${id}`, { method: 'PATCH', json: data }),
@@ -47,7 +48,7 @@ export default function OperatorsPage() {
 
   const openEdit = (u: any) => {
     setEditing(u);
-    editForm.reset({ name: u.name, ...(u.role === 'OPERATOR' ? { registrationNumber: u.registrationNumber ?? '' } : { email: u.email ?? '' }) });
+    editForm.reset({ name: u.name, ...(u.role === 'OPERATOR' ? { registrationNumber: u.registrationNumber ?? '', shift: u.shift ?? 'FIRST' } : { email: u.email ?? '' }) });
   };
   const openReset = (u: any) => {
     setResetting(u);
@@ -83,6 +84,7 @@ export default function OperatorsPage() {
                   <option value="OPERATOR">Operador · acesso por matrícula</option><option value="ADMIN">Administrativo · acesso por e-mail</option>
                 </select>
                 <p className="text-xs leading-relaxed text-muted-foreground">{role === 'OPERATOR' ? 'O operador usará sua matrícula para entrar e registrar os emplacamentos.' : 'O administrativo usará seu e-mail para acessar o painel de gestão.'}</p>
+                {role === 'OPERATOR' && <div><Label htmlFor="new-user-shift">Turno</Label><select id="new-user-shift" className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-800 outline-none focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/15" {...register('shift')}><option value="FIRST">1º turno</option><option value="SECOND">2º turno</option></select><FieldError msg={errors.shift?.message} /></div>}
               </div>
               <div className="h-px bg-slate-100" />
               <div className="space-y-4">
@@ -121,6 +123,7 @@ export default function OperatorsPage() {
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">{u.role === 'ADMIN' ? 'Administrativo' : 'Operador'} &middot; {u.registrationNumber ? 'Matrícula' : 'E-mail'}</p>
                 <p className="break-all text-sm">{u.registrationNumber ?? u.email}</p>
+                {u.role === 'OPERATOR' && <p className="mt-1 text-xs font-semibold text-brand">{shiftLabel(u.shift)}</p>}
                 <p className="mt-1 text-xs text-muted-foreground">&Uacute;ltimo acesso: {fmtDateTime(u.lastLoginAt)}</p>
                 <div className="mt-3 grid grid-cols-2 gap-2">
                   <Button size="sm" variant="outline" className="w-full px-2 text-xs" onClick={() => openEdit(u)}>Editar</Button>
@@ -133,9 +136,9 @@ export default function OperatorsPage() {
             {users.data?.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Nenhum usu&aacute;rio cadastrado.</p>}
           </div>
           <div className="hidden md:block">
-            <Table><thead><tr><Th>Nome</Th><Th>Perfil</Th><Th>Matrícula / e-mail</Th><Th>&Uacute;ltimo acesso</Th><Th>Situação</Th><Th /></tr></thead>
+            <Table><thead><tr><Th>Nome</Th><Th>Perfil</Th><Th>Matrícula / e-mail</Th><Th>Turno</Th><Th>&Uacute;ltimo acesso</Th><Th>Situação</Th><Th>Ações</Th></tr></thead>
               <tbody>{(users.data ?? []).map((u) => (
-                <tr key={u.id}><Td>{u.name}</Td><Td>{u.role === 'ADMIN' ? 'Administrativo' : 'Operador'}</Td><Td>{u.registrationNumber ?? u.email}</Td><Td>{fmtDateTime(u.lastLoginAt)}</Td><Td>{u.active ? 'Ativo' : 'Inativo'}</Td>
+                <tr key={u.id}><Td>{u.name}</Td><Td>{u.role === 'ADMIN' ? 'Administrativo' : 'Operador'}</Td><Td>{u.registrationNumber ?? u.email}</Td><Td>{u.role === 'OPERATOR' ? shiftLabel(u.shift) : '—'}</Td><Td>{fmtDateTime(u.lastLoginAt)}</Td><Td>{u.active ? 'Ativo' : 'Inativo'}</Td>
                   <Td><div className="flex flex-wrap gap-1"><Button size="sm" variant="outline" onClick={() => openEdit(u)}>Editar</Button><Button size="sm" variant="outline" onClick={() => toggle.mutate(u)}>{u.active ? 'Desativar' : 'Reativar'}</Button><Button size="sm" variant="outline" onClick={() => openReset(u)}>Redefinir senha</Button>{u.role === 'OPERATOR' && <Button type="button" size="sm" variant="outline" className="border-brand/30 text-brand hover:bg-blue-50" disabled={showHist.isPending} onClick={() => showHist.mutate(u)}><History className="h-3.5 w-3.5" />{showHist.isPending ? 'Carregando...' : 'Ver histórico'}</Button>}</div></Td></tr>
               ))}</tbody></Table>
           </div>
@@ -152,7 +155,7 @@ export default function OperatorsPage() {
             <form className="space-y-4" onSubmit={editForm.handleSubmit((data) => edit.mutate({ id: editing.id, data }))} noValidate>
               <div><Label htmlFor="edit-user-name">Nome completo</Label><Input id="edit-user-name" autoFocus {...editForm.register('name')} /><FieldError msg={editForm.formState.errors.name?.message} /></div>
               {editing.role === 'OPERATOR'
-                ? <div><Label htmlFor="edit-user-registration">Matrícula</Label><Input id="edit-user-registration" {...editForm.register('registrationNumber')} /><FieldError msg={editForm.formState.errors.registrationNumber?.message} /></div>
+                ? <><div><Label htmlFor="edit-user-registration">Matrícula</Label><Input id="edit-user-registration" {...editForm.register('registrationNumber')} /><FieldError msg={editForm.formState.errors.registrationNumber?.message} /></div><div><Label htmlFor="edit-user-shift">Turno</Label><select id="edit-user-shift" className="h-10 w-full rounded-md border px-3 text-sm" {...editForm.register('shift')}><option value="FIRST">1º turno</option><option value="SECOND">2º turno</option></select><FieldError msg={editForm.formState.errors.shift?.message} /></div></>
                 : <div><Label htmlFor="edit-user-email">E-mail</Label><Input id="edit-user-email" type="email" autoComplete="email" {...editForm.register('email')} /><FieldError msg={editForm.formState.errors.email?.message} /></div>}
               <ErrorNote error={edit.error} />
               <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">

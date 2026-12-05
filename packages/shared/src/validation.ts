@@ -40,12 +40,15 @@ export const createUserSchema = z
     role: z.enum(['ADMIN', 'OPERATOR']),
     email: z.string().trim().toLowerCase().email().optional().or(z.literal('').transform(() => undefined)),
     registrationNumber: z.string().trim().min(1).max(30).optional().or(z.literal('').transform(() => undefined)),
+    shift: z.enum(['FIRST', 'SECOND']).optional(),
     password: passwordRule,
   })
   .superRefine((v, ctx) => {
     if (v.role === 'ADMIN' && !v.email) ctx.addIssue({ code: 'custom', path: ['email'], message: 'Administrativo exige e-mail' });
     if (v.role === 'OPERATOR' && !v.registrationNumber)
       ctx.addIssue({ code: 'custom', path: ['registrationNumber'], message: 'Operador exige matrícula' });
+    if (v.role === 'OPERATOR' && !v.shift)
+      ctx.addIssue({ code: 'custom', path: ['shift'], message: 'Selecione o turno do operador' });
   });
 export type CreateUserInput = z.infer<typeof createUserSchema>;
 
@@ -53,6 +56,7 @@ export const updateUserSchema = z.object({
   name: z.string().trim().min(3).max(120).optional(),
   email: z.string().trim().toLowerCase().email().optional(),
   registrationNumber: z.string().trim().min(1).max(30).optional(),
+  shift: z.enum(['FIRST', 'SECOND']).optional(),
   active: z.boolean().optional(),
 });
 export const resetPasswordSchema = z.object({ password: passwordRule });

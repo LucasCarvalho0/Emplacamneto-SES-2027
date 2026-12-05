@@ -74,7 +74,7 @@ async function authenticatedUser(request: NextRequest): Promise<AuthUser> {
     throw new UnauthorizedException('Sessao invalida ou expirada');
   }
   const user = session.user;
-  return { id: user.id, name: user.name, role: user.role, email: user.email, registrationNumber: user.registrationNumber };
+  return { id: user.id, name: user.name, role: user.role, shift: user.shift, email: user.email, registrationNumber: user.registrationNumber };
 }
 
 function requireRole(user: AuthUser, ...roles: AuthUser['role'][]) {

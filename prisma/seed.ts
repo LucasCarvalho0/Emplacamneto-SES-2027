@@ -10,15 +10,20 @@ async function main() {
 
   const existing = await prisma.user.findUnique({ where: { email } });
   if (!existing) {
-    await prisma.user.create({
-      data: {
-        name: process.env.SEED_ADMIN_NAME ?? 'Administrador',
-        email,
-        role: 'ADMIN',
-        passwordHash: await bcrypt.hash(password, 12),
-      },
-    });
-    console.log(`Administrador criado: ${email}`);
+    const activeAdmin = await prisma.user.findFirst({ where: { role: 'ADMIN', active: true }, select: { id: true } });
+    if (!activeAdmin) {
+      await prisma.user.create({
+        data: {
+          name: process.env.SEED_ADMIN_NAME ?? 'Administrador',
+          email,
+          role: 'ADMIN',
+          passwordHash: await bcrypt.hash(password, 12),
+        },
+      });
+      console.log(`Administrador criado: ${email}`);
+    } else {
+      console.log('Administrador inicial não criado; já existe um administrador ativo.');
+    }
   } else {
     console.log('Administrador já existe; nada a fazer.');
   }

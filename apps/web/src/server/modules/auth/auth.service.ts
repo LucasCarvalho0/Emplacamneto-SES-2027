@@ -53,7 +53,7 @@ export class AuthService {
     await this.audit.log({ userId: user.id, action: 'LOGIN', entity: 'User', entityId: user.id });
     return {
       token, expiresAt,
-      user: { id: user.id, name: user.name, role: user.role, email: user.email, registrationNumber: user.registrationNumber },
+      user: { id: user.id, name: user.name, role: user.role, shift: user.shift, email: user.email, registrationNumber: user.registrationNumber },
       redirectTo: user.role === 'ADMIN' ? '/admin' : '/operator',
     };
   }

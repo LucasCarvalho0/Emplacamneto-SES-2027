@@ -12,6 +12,11 @@ enum Role {
   OPERATOR
 }
 
+enum WorkShift {
+  FIRST
+  SECOND
+}
+
 enum Category {
   RETIRA_CHAVE
   NAO_RETIRA_CHAVE
@@ -84,6 +89,7 @@ model User {
   id                 String    @id @default(cuid())
   name               String
   role               Role
+  shift              WorkShift?
   email              String?   @unique
   registrationNumber String?   @unique
   passwordHash       String
