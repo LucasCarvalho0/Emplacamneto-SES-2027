@@ -4,17 +4,17 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 
 const variants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:pointer-events-none disabled:opacity-50',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-semibold transition-all duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:translate-y-px motion-safe:hover:-translate-y-0.5',
   {
     variants: {
       variant: {
-        default: 'bg-brand text-white hover:bg-brand-dark',
-        outline: 'border border-brand text-brand bg-white hover:bg-brand-light',
-        ghost: 'hover:bg-muted',
-        danger: 'bg-red-600 text-white hover:bg-red-700',
-        success: 'bg-emerald-600 text-white hover:bg-emerald-700',
+        default: 'bg-gradient-to-b from-blue-700 to-brand text-white shadow-md shadow-blue-950/15 hover:from-blue-600 hover:to-brand-dark hover:shadow-lg hover:shadow-blue-950/20',
+        outline: 'border border-blue-200 bg-white text-brand shadow-sm hover:border-blue-300 hover:bg-blue-50 hover:shadow-md',
+        ghost: 'hover:bg-blue-50 hover:text-brand',
+        danger: 'bg-gradient-to-b from-red-600 to-red-700 text-white shadow-sm shadow-red-900/15 hover:from-red-500 hover:to-red-700 hover:shadow-md',
+        success: 'bg-gradient-to-b from-emerald-600 to-emerald-700 text-white shadow-sm shadow-emerald-900/15 hover:from-emerald-500 hover:to-emerald-700 hover:shadow-md',
       },
-      size: { default: 'h-10 px-4', sm: 'h-8 px-3 text-xs', lg: 'h-14 px-6 text-lg', icon: 'h-10 w-10' },
+      size: { default: 'h-10 px-4', sm: 'h-10 px-3 text-xs', lg: 'h-14 px-6 text-lg', icon: 'h-11 w-11' },
     },
     defaultVariants: { variant: 'default', size: 'default' },
   },

@@ -10,8 +10,11 @@ export default {
         muted: { DEFAULT: 'hsl(var(--muted))', foreground: 'hsl(var(--muted-foreground))' },
       },
       fontFamily: { plate: ['"Arial Narrow"', 'Impact', 'ui-sans-serif', 'system-ui', 'sans-serif'] },
-      keyframes: { rise: { from: { opacity: '0', transform: 'translateY(12px)' }, to: { opacity: '1', transform: 'none' } } },
-      animation: { rise: 'rise .5s ease-out both' },
+      keyframes: {
+        rise: { from: { opacity: '0', transform: 'translateY(10px)' }, to: { opacity: '1', transform: 'none' } },
+        fade: { from: { opacity: '0' }, to: { opacity: '1' } },
+      },
+      animation: { rise: 'rise .32s cubic-bezier(.2,.7,.2,1) both', fade: 'fade .18s ease-out both' },
     },
   },
   plugins: [],

@@ -3,8 +3,23 @@
 @tailwind utilities;
 
 :root {
-  --background: 0 0% 100%; --foreground: 222 47% 11%;
-  --muted: 214 32% 96%; --muted-foreground: 215 16% 40%; --border: 214 24% 85%;
+  --background: 216 42% 97%; --foreground: 222 47% 11%;
+  --muted: 214 35% 95%; --muted-foreground: 215 16% 40%; --border: 214 28% 88%;
 }
-body { @apply bg-background text-foreground antialiased; }
+html { scroll-behavior: smooth; }
+body {
+  @apply bg-background text-foreground antialiased;
+  background-image: radial-gradient(ellipse at 8% 0%, rgb(219 234 254 / 0.42), transparent 32rem);
+  text-rendering: optimizeLegibility;
+}
 * { @apply border-border; }
+::selection { color: #082b66; background: #dbeafe; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

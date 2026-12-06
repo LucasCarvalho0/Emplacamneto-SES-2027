@@ -29,10 +29,12 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-white p-4">
-      <div className="w-full max-w-lg animate-rise space-y-6">
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[radial-gradient(ellipse_at_20%_0%,#dbeafe_0%,transparent_42%),linear-gradient(145deg,#f8fbff_0%,#edf3fc_55%,#f8fafc_100%)] p-4 sm:p-6">
+      <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-blue-200/30 blur-3xl" />
+      <div aria-hidden="true" className="pointer-events-none absolute -bottom-32 -left-20 h-80 w-80 rounded-full bg-sky-200/30 blur-3xl" />
+      <div className="relative w-full max-w-lg animate-rise space-y-6">
         <PlateBanner />
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 rounded-xl border border-border p-6 shadow-sm" noValidate>
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 rounded-2xl border border-white/80 bg-white/90 p-6 shadow-xl shadow-blue-950/[0.08] backdrop-blur-sm sm:p-8" noValidate>
           <div>
             <Label htmlFor="identifier">E-mail ou matrícula</Label>
             <Input id="identifier" autoComplete="username" autoCapitalize="none" placeholder="admin@empresa.com ou 12345" {...register('identifier')} />

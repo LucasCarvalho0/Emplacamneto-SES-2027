@@ -147,20 +147,20 @@ export default function OperatorPage() {
 
   return (
     <div className="mx-auto min-h-screen min-h-[100dvh] w-full max-w-2xl bg-white pb-24">
-      <header className="relative z-10 border-b-4 border-brand bg-white p-2 sm:sticky sm:top-0 sm:p-3">
+      <header className="relative z-10 border-b border-blue-100 bg-white/95 p-2 shadow-[0_8px_24px_-20px_rgba(8,43,102,0.5)] backdrop-blur-xl sm:sticky sm:top-0 sm:p-3">
         <div className="flex items-center justify-between">
           <div className="min-w-0 pr-2"><p className="truncate text-base font-black leading-tight text-brand sm:text-lg">{s?.operator.name ?? '…'}</p><p className="text-[11px] text-muted-foreground sm:text-xs">Matrícula {s?.operator.registrationNumber} · {fmtDate(s?.date)}</p></div>
           <div className="flex shrink-0 items-center gap-1.5"><PwaInstallButton /><Button type="button" variant="outline" size="sm" className="h-9 shrink-0 border-red-200 px-2 text-red-700 hover:bg-red-50 sm:px-3" disabled={leaving} onClick={logout}><LogOut className="h-4 w-4" />{leaving ? 'Saindo…' : 'Sair'}</Button></div>
         </div>
         {s && (<>
           <div className="mt-1.5 grid grid-cols-4 gap-1 text-center sm:mt-2 sm:gap-2">
-            {([['Total', s.total], ['Feitos', s.completed], ['Pendentes', s.pending], ['Fora', s.outOfSlot]] as const).map(([l, v]) => <div key={l} className="rounded bg-muted px-1 py-0.5 sm:p-1"><p className="text-[8px] font-semibold uppercase text-muted-foreground sm:text-[10px]">{l}</p><p className="text-base font-black leading-tight sm:text-xl">{v}</p></div>)}
+            {([['Total', s.total], ['Feitos', s.completed], ['Pendentes', s.pending], ['Fora', s.outOfSlot]] as const).map(([l, v]) => <div key={l} className="rounded-xl border border-blue-100 bg-gradient-to-b from-white to-blue-50/60 px-1 py-1 shadow-sm sm:p-2"><p className="text-[8px] font-bold uppercase tracking-wide text-slate-500 sm:text-[10px]">{l}</p><p className="text-base font-black leading-tight text-slate-900 sm:text-xl">{v}</p></div>)}
           </div>
-          <div className="mt-1.5 h-2 overflow-hidden rounded bg-muted sm:mt-2 sm:h-3"><div className="h-full bg-emerald-500 transition-all" style={{ width: `${s.percent}%` }} /></div>
+          <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-blue-100 sm:mt-2 sm:h-3"><div className="h-full rounded-full bg-gradient-to-r from-blue-500 to-emerald-500 transition-all duration-500" style={{ width: `${s.percent}%` }} /></div>
           <p className="text-right text-[10px] font-semibold leading-tight sm:text-xs">{s.percent}% concluído · {s.assignments.map((a: any) => CATEGORY_LABEL[a.category as 'RETIRA_CHAVE']).filter((v: string, i: number, arr: string[]) => arr.indexOf(v) === i).join(' / ')}</p>
         </>)}
         {s?.platePreparationComplete ? (
-          <div className="mt-2 rounded-xl border border-border bg-white p-2 shadow-sm sm:mt-3 sm:p-4">
+          <div className="mt-2 rounded-2xl border border-blue-100 bg-gradient-to-br from-white via-white to-blue-50/60 p-2 shadow-md shadow-blue-950/[0.04] sm:mt-3 sm:p-4">
             <h2 className="text-sm font-black text-brand sm:text-lg">Consultar chassi do emplacamento</h2>
             <form className="mt-2 flex min-h-11 min-w-0 items-stretch overflow-hidden rounded-xl border-2 border-brand sm:mt-3 sm:min-h-14" onSubmit={(e) => e.preventDefault()}>
               <ScanLine className="mx-2 h-5 w-5 shrink-0 self-center text-brand sm:mx-4 sm:h-6 sm:w-6" />
@@ -189,8 +189,8 @@ export default function OperatorPage() {
             {[...preparationOrders.values()].map((order) => {
               const plates = order.vehicles;
               return (
-                <section key={order.workOrderId} className="overflow-hidden rounded-xl border border-border bg-white shadow-sm">
-                  <div className="border-b bg-muted p-3">
+                <section key={order.workOrderId} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm shadow-slate-900/[0.04] transition-shadow hover:shadow-md">
+                  <div className="border-b border-blue-100 bg-gradient-to-r from-blue-50 to-slate-50 p-3">
                     <h3 className="font-bold text-brand">OS {order.code}</h3>
                     <div className="mt-2 space-y-2 sm:mt-3 sm:space-y-3">
                       {order.assignments.map((a: any) => (
@@ -203,7 +203,7 @@ export default function OperatorPage() {
                     </div>
                   </div>
                   <div className="space-y-2 p-2 sm:space-y-3 sm:p-3">
-                    <ul className="divide-y rounded-lg border">
+                    <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200">
                       {plates.map((v, i) => (
                         <li key={v.id} className="flex flex-col gap-1.5 p-2 sm:flex-row sm:items-center sm:justify-between sm:gap-2 sm:p-3">
                           <div className="min-w-0"><p className="text-[10px] text-muted-foreground sm:text-[11px]">#{i + 1} &middot; PLACA</p><p className="break-all text-2xl font-black leading-tight tracking-wider text-brand sm:text-3xl">{v.plate}</p><p className="break-all font-mono text-[11px] leading-tight text-muted-foreground sm:text-xs">{v.vin} &middot; Vaga {v.location}</p><p className="text-[10px] uppercase text-muted-foreground sm:text-[11px]">{CATEGORY_LABEL[v.category as 'RETIRA_CHAVE']}</p>{v.platePreparationStatus === 'NOT_FOUND' && <p className="mt-1 text-xs font-bold text-red-700">Ainda n&atilde;o localizada</p>}</div>
@@ -243,7 +243,7 @@ export default function OperatorPage() {
                   <h2 className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-black text-brand">OS {group.code} &middot; vagas na ordem do p&aacute;tio</h2>
                   <ul className="space-y-2 sm:space-y-3">
                     {group.vehicles.map((v, i) => (
-                      <li key={v.id} className={cn('rounded-xl border-2 p-2 sm:p-3', v.status === 'COMPLETED' ? 'border-emerald-200 bg-emerald-50/40 opacity-70' : v.status === 'IN_PROGRESS' ? 'border-amber-400 bg-amber-50' : v.status === 'OUT_OF_SLOT' ? 'border-orange-400 bg-orange-50' : 'border-border')}>
+                      <li key={v.id} className={cn('rounded-2xl border p-3 shadow-sm transition-shadow hover:shadow-md sm:p-4', v.status === 'COMPLETED' ? 'border-emerald-200 bg-emerald-50/50 opacity-75' : v.status === 'IN_PROGRESS' ? 'border-amber-300 bg-amber-50' : v.status === 'OUT_OF_SLOT' ? 'border-orange-300 bg-orange-50' : 'border-slate-200 bg-white')}>
                         <div className="flex min-w-0 items-start justify-between gap-2">
                           <div className="min-w-0"><p className="text-[10px] text-muted-foreground sm:text-xs">#{i + 1} &middot; VAGA</p><p className="break-all text-2xl font-black leading-tight text-brand sm:text-3xl">{v.location}</p></div>
                           <div className="shrink-0 text-right"><StatusBadge status={v.status} /><p className="mt-0.5 text-xl font-black leading-tight tracking-wider sm:mt-1 sm:text-2xl sm:tracking-widest">{v.plate}</p></div>
@@ -268,7 +268,7 @@ export default function OperatorPage() {
 
       {/* Resultado da leitura */}
       {result && (
-        <div className={cn('fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 overflow-y-auto p-4 text-center text-white sm:gap-4 sm:p-6', tone)} role="alertdialog" aria-live="assertive">
+        <div className={cn('fixed inset-0 z-50 flex animate-fade flex-col items-center justify-center gap-3 overflow-y-auto p-4 text-center text-white sm:gap-4 sm:p-6', tone)} role="alertdialog" aria-live="assertive">
           {result.ok ? <CheckCircle2 className="h-14 w-14 shrink-0 sm:h-20 sm:w-20" /> : <AlertTriangle className="h-14 w-14 shrink-0 sm:h-20 sm:w-20" />}
           <p className="text-2xl font-black leading-tight sm:text-3xl">{result.message}</p>
           {result.vehicle && (
@@ -308,7 +308,7 @@ export default function OperatorPage() {
 
       {/* Falha de conexão: nada foi registrado; reenvio seguro com a mesma operationId */}
       {pending && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 overflow-y-auto bg-slate-800 p-4 text-center text-white sm:p-6" role="alertdialog">
+        <div className="fixed inset-0 z-50 flex animate-fade flex-col items-center justify-center gap-4 overflow-y-auto bg-slate-800 p-4 text-center text-white sm:p-6" role="alertdialog">
           <AlertTriangle className="h-16 w-16 text-amber-400" />
           <p className="text-xl font-black sm:text-2xl">FALHA DE CONEXÃO. NADA FOI REGISTRADO.</p>
           <p>Verifique o sinal e tente novamente. A leitura será enviada uma única vez.</p>
@@ -318,8 +318,8 @@ export default function OperatorPage() {
       )}
 
       {oos && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center" role="dialog">
-          <div className="max-h-[90dvh] w-full max-w-md space-y-3 overflow-y-auto rounded-xl bg-white p-4">
+        <div className="fixed inset-0 z-50 flex animate-fade items-end justify-center bg-slate-950/55 p-3 backdrop-blur-sm sm:items-center" role="dialog">
+          <div className="max-h-[90dvh] w-full max-w-md animate-rise space-y-3 overflow-y-auto rounded-2xl border border-white/70 bg-white p-5 shadow-2xl shadow-slate-950/25">
             <h2 className="text-xl font-black text-orange-700">Confirmar veículo fora de vaga</h2>
             <p>Vaga informada na OS: <b className="text-2xl">{oos.v.location}</b></p>
             <p className="font-mono text-sm">{oos.v.vin} · {oos.v.plate}</p>
@@ -331,8 +331,8 @@ export default function OperatorPage() {
       )}
 
       {closeRequest && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3" role="dialog" aria-modal="true" aria-labelledby="close-batch-title">
-          <div className="max-h-[90dvh] w-full max-w-md space-y-3 overflow-y-auto rounded-xl bg-white p-4">
+        <div className="fixed inset-0 z-50 flex animate-fade items-center justify-center bg-slate-950/55 p-3 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="close-batch-title">
+          <div className="max-h-[90dvh] w-full max-w-md animate-rise space-y-3 overflow-y-auto rounded-2xl border border-white/70 bg-white p-5 shadow-2xl shadow-slate-950/25">
             <h2 id="close-batch-title" className="text-xl font-black text-brand">Encerrar lote {closeRequest.assignment.batchNumber}?</h2>
             <p className="text-sm">OS {closeRequest.assignment.code} · {CATEGORY_LABEL[closeRequest.assignment.category as 'RETIRA_CHAVE']}</p>
             {closeRequest.step === 'confirm' && <>
@@ -366,8 +366,8 @@ export default function OperatorPage() {
       )}
 
       {closing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3" role="dialog">
-          <div className="max-h-[85vh] w-full max-w-md space-y-3 overflow-auto rounded-xl bg-white p-4">
+        <div className="fixed inset-0 z-50 flex animate-fade items-center justify-center bg-slate-950/55 p-3 backdrop-blur-sm" role="dialog">
+          <div className="max-h-[85vh] w-full max-w-md animate-rise space-y-3 overflow-auto rounded-2xl border border-white/70 bg-white p-5 shadow-2xl shadow-slate-950/25">
             <h2 className={cn('text-xl font-black', closing.ok ? 'text-emerald-700' : 'text-red-700')}>{closing.message}</h2>
             {closing.pendencies?.map((p, i) => <div key={i} className="rounded border p-2 text-sm"><b>{p.location}</b> · {p.plate} · <span className="font-mono text-xs">{p.vin}</span><br />{p.reason}</div>)}
             <Button size="lg" className="w-full" onClick={() => setClosing(null)}>OK</Button>
