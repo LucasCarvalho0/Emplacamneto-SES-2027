@@ -41,6 +41,17 @@ export default function OperatorPage() {
   const modalOpen = !!(result || pending || oos || closing || closeRequest);
   const focusScan = useCallback(() => { if (!modalOpen) scanRef.current?.focus(); }, [modalOpen]);
   useEffect(() => {
+    if (!modalOpen) return;
+    const previousHtmlOverflow = document.documentElement.style.overflow;
+    const previousBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.documentElement.style.overflow = previousHtmlOverflow;
+      document.body.style.overflow = previousBodyOverflow;
+    };
+  }, [modalOpen]);
+  useEffect(() => {
     if (!s?.platePreparationComplete || modalOpen) return;
     const focus = () => { if (document.visibilityState === 'visible') scanRef.current?.focus(); };
     focus();
@@ -81,6 +92,7 @@ export default function OperatorPage() {
     const vin = normalizeVin(raw);
     if (!vin || busy) return;
     setScanValue('');
+    scanRef.current?.blur();
     call({ kind: 'scan', vin, operationId: crypto.randomUUID() });
   };
   const reportOos = async () => {
@@ -268,32 +280,33 @@ export default function OperatorPage() {
 
       {/* Resultado da leitura */}
       {result && (
-        <div className={cn('fixed inset-0 z-50 flex animate-fade flex-col items-center justify-center gap-3 overflow-y-auto p-4 text-center text-white sm:gap-4 sm:p-6', tone)} role="alertdialog" aria-live="assertive">
-          {result.ok ? <CheckCircle2 className="h-14 w-14 shrink-0 sm:h-20 sm:w-20" /> : <AlertTriangle className="h-14 w-14 shrink-0 sm:h-20 sm:w-20" />}
-          <p className="text-2xl font-black leading-tight sm:text-3xl">{result.message}</p>
+        <div className={cn('fixed inset-0 z-50 flex animate-fade flex-col items-center overflow-y-auto overscroll-contain px-3 py-2 text-center text-white sm:justify-center sm:gap-3 sm:p-6', tone)} role="alertdialog" aria-live="assertive">
+          <div className="my-auto flex w-full max-w-md flex-col items-center gap-2 py-1 sm:gap-3">
+          {result.ok ? <CheckCircle2 className="h-10 w-10 shrink-0 sm:h-16 sm:w-16" /> : <AlertTriangle className="h-10 w-10 shrink-0 sm:h-16 sm:w-16" />}
+          <p className="text-lg font-black leading-tight sm:text-3xl">{result.message}</p>
           {result.vehicle && (
-            <div className="w-full max-w-md rounded-xl bg-white/15 p-4 text-left">
-              <p className="text-sm opacity-80">VAGA</p><p className="break-all text-3xl font-black sm:text-4xl">{result.vehicle.location}</p>
-              <p className="mt-2 text-sm opacity-80">PLACA ESPERADA</p><p className="text-4xl font-black tracking-wider sm:text-5xl sm:tracking-widest">{result.vehicle.plate}</p>
-              <p className="mt-2 font-mono text-sm">{result.vehicle.vin}</p>
-              <p className="text-lg font-semibold">{result.vehicle.model} · {result.vehicle.color}</p>
-              <p className="mt-1 text-sm"><span className="opacity-80">CLIENTE</span> · {result.vehicle.client}</p>
-              <p className="text-xs uppercase opacity-80">{CATEGORY_LABEL[result.vehicle.category as keyof typeof CATEGORY_LABEL]}</p>
+            <div className="w-full rounded-xl bg-white/15 p-3 text-left sm:p-4">
+              <p className="text-xs opacity-80 sm:text-sm">VAGA</p><p className="break-all text-2xl font-black sm:text-4xl">{result.vehicle.location}</p>
+              <p className="mt-1 text-xs opacity-80 sm:mt-2 sm:text-sm">PLACA ESPERADA</p><p className="break-all text-3xl font-black tracking-wider sm:text-5xl sm:tracking-widest">{result.vehicle.plate}</p>
+              <p className="mt-1 break-all font-mono text-xs sm:mt-2 sm:text-sm">{result.vehicle.vin}</p>
+              <p className="break-words text-sm font-semibold sm:text-lg">{result.vehicle.model} · {result.vehicle.color}</p>
+              <p className="mt-1 break-words text-xs sm:text-sm"><span className="opacity-80">CLIENTE</span> · {result.vehicle.client}</p>
+              <p className="break-words text-[10px] uppercase opacity-80 sm:text-xs">{CATEGORY_LABEL[result.vehicle.category as keyof typeof CATEGORY_LABEL]}</p>
             </div>
           )}
-          {result.info && <p className="text-lg">{result.info.completedAt && `Em ${fmtDateTime(result.info.completedAt)}`}{result.info.operatorName && ` por ${result.info.operatorName}`}</p>}
+          {result.info && <p className="text-sm sm:text-lg">{result.info.completedAt && `Em ${fmtDateTime(result.info.completedAt)}`}{result.info.operatorName && ` por ${result.info.operatorName}`}</p>}
           {result.code === 'CONFIRM_START' && result.vehicle && result.info?.operationId && (
-            <Button size="lg" variant="success" className="h-20 w-full max-w-md text-xl font-black sm:text-2xl" disabled={busy} onClick={() => { const id = result.vehicle!.id; const operationId = result.info!.operationId!; call({ kind: 'start', id, operationId }); }}>{busy ? 'INICIANDO...' : 'CONFIRMAR'}</Button>
+            <Button size="lg" variant="success" className="h-auto min-h-14 w-full whitespace-normal px-3 py-3 text-base font-black leading-tight sm:min-h-16 sm:text-xl" disabled={busy} onClick={() => { const id = result.vehicle!.id; const operationId = result.info!.operationId!; call({ kind: 'start', id, operationId }); }}>{busy ? 'INICIANDO...' : 'CONFIRMAR'}</Button>
           )}
           {result.code === 'CONFIRM_FINISH' && result.vehicle && (
-            <Button size="lg" variant="success" className="h-20 w-full max-w-md text-2xl font-black" disabled={busy} onClick={() => { const id = result.vehicle!.id; setResult(null); call({ kind: 'complete', id, operationId: crypto.randomUUID() }); }}>{busy ? 'CONFIRMANDO...' : 'CONFIRMAR'}</Button>
+            <Button size="lg" variant="success" className="h-auto min-h-14 w-full whitespace-normal px-3 py-3 text-base font-black leading-tight sm:min-h-16 sm:text-xl" disabled={busy} onClick={() => { const id = result.vehicle!.id; setResult(null); call({ kind: 'complete', id, operationId: crypto.randomUUID() }); }}>{busy ? 'CONFIRMANDO...' : 'CONFIRMAR'}</Button>
           )}
           <Button
             type="button"
             size="lg"
             variant={result.code === 'CONFIRM_FINISH' || result.code === 'CONFIRM_START' || result.code === 'STARTED' || result.code === 'FINISHED' || !result.ok ? 'danger' : 'success'}
             className={cn(
-              'h-16 w-full max-w-md text-xl font-black shadow-lg sm:h-20 sm:text-2xl',
+              'h-auto min-h-14 w-full whitespace-normal px-3 py-3 text-sm font-black leading-tight shadow-lg sm:min-h-16 sm:text-xl',
               'border-2 border-white text-white',
             )}
             aria-label={result.code === 'CONFIRM_FINISH' || result.code === 'CONFIRM_START' ? 'Voltar para a leitura' : 'OK, voltar para a leitura'}
@@ -301,6 +314,7 @@ export default function OperatorPage() {
           >
             {result.code === 'CONFIRM_FINISH' || result.code === 'CONFIRM_START' ? 'VOLTAR' : 'OK — VOLTAR À LEITURA'}
           </Button>
+          </div>
         </div>
       )}
 
