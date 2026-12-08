@@ -166,12 +166,13 @@ export class WorkOrdersService {
     return orders.map((o) => {
       const byStatus: Record<string, number> = {};
       groups.filter((g) => g.workOrderId === o.id).forEach((g) => (byStatus[g.status] = g._count));
-      return { id: o.id, code: o.code, sourceFileName: o.sourceFileName, serviceDate: o.serviceDate, status: o.status, importedAt: o.importedAt, importedBy: o.importedBy.name, closedAt: o.closedAt, byStatus, total: Object.values(byStatus).reduce((a, b) => a + b, 0) };
+      const removed = byStatus.CANCELLED ?? 0;
+      return { id: o.id, code: o.code, sourceFileName: o.sourceFileName, serviceDate: o.serviceDate, status: o.status, importedAt: o.importedAt, importedBy: o.importedBy.name, closedAt: o.closedAt, closeReason: o.closeReason, byStatus, removed, total: Object.values(byStatus).reduce((a, b) => a + b, 0) - removed };
     });
   }
 
   async detail(id: string) {
-    const wo = await this.prisma.workOrder.findUnique({ where: { id }, include: { importedBy: { select: { name: true } } } });
+    const wo = await this.prisma.workOrder.findUnique({ where: { id }, include: { importedBy: { select: { name: true } }, closedBy: { select: { name: true } } } });
     if (!wo) throw new NotFoundException('OS não encontrada');
     const cmp = await this.locations.comparator();
     const lines = await this.prisma.workOrderVehicle.findMany({
@@ -179,8 +180,77 @@ export class WorkOrdersService {
       include: { vehicle: true, assignments: { where: { status: 'ACTIVE' }, include: { operatorAssignment: { include: { operator: { select: { id: true, name: true, registrationNumber: true } } } } } } },
     });
     const vehicles = lines
+      .filter((l) => l.status !== 'CANCELLED')
       .map((l) => ({ id: l.id, vin: l.vehicle.vin, plate: l.plate, model: l.vehicle.model, color: l.vehicle.color, client: l.client, category: l.category, location: l.currentLocation, status: l.status, operator: l.assignments[0]?.operatorAssignment.operator ?? null }))
       .sort((a, b) => cmp(a.location, b.location));
-    return { ...wo, vehicles };
+    return {
+      ...wo,
+      vehicles,
+      completedCount: lines.filter((line) => line.status === 'COMPLETED').length,
+      pendingCount: lines.filter((line) => !['COMPLETED', 'CANCELLED'].includes(line.status)).length,
+      inProgressCount: lines.filter((line) => line.status === 'IN_PROGRESS').length,
+      removedCount: lines.filter((line) => line.status === 'CANCELLED').length,
+    };
+  }
+
+  /** Closes an entire order, keeping completed vehicles and archiving the remainder. */
+  async close(id: string, reason: string, adminId: string) {
+    const closeReason = reason.trim();
+    if (closeReason.length < 3) throw new BadRequestException('Explique o motivo do encerramento (mínimo de 3 caracteres).');
+
+    return this.prisma.critical(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "WorkOrder" WHERE "id" = ${id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT "id" FROM "WorkOrderVehicle" WHERE "workOrderId" = ${id} FOR UPDATE`;
+      const wo = await tx.workOrder.findUnique({
+        where: { id },
+        include: {
+          vehicles: { include: { service: true } },
+          assignments: { where: { status: 'ACTIVE' }, include: { closure: true, vehicleAssignments: { where: { status: 'ACTIVE' }, include: { workOrderVehicle: { include: { service: true } } } } } },
+        },
+      });
+      if (!wo) throw new NotFoundException('OS não encontrada');
+
+      const completed = wo.vehicles.filter((line) => line.status === 'COMPLETED').length;
+      const removedBefore = wo.vehicles.filter((line) => line.status === 'CANCELLED').length;
+      if (wo.status === 'CLOSED') return { ok: true, alreadyClosed: true, completed, removed: removedBefore, closeReason: wo.closeReason, closedAt: wo.closedAt };
+      if (wo.status !== 'OPEN') throw new ConflictException('Esta OS não está aberta.');
+
+      const now = new Date();
+      const unfinished = wo.vehicles.filter((line) => !['COMPLETED', 'CANCELLED'].includes(line.status));
+      const unfinishedIds = unfinished.map((line) => line.id);
+      if (unfinishedIds.length) {
+        // Cancel services in progress too, so a late scan cannot finish a closed OS.
+        await tx.vehicleService.updateMany({ where: { workOrderVehicleId: { in: unfinishedIds }, status: 'IN_PROGRESS' }, data: { status: 'CANCELLED' } });
+        await tx.workOrderVehicle.updateMany({ where: { id: { in: unfinishedIds }, status: { notIn: ['COMPLETED', 'CANCELLED'] } }, data: { status: 'CANCELLED', version: { increment: 1 } } });
+        await tx.vehicleAssignment.updateMany({ where: { workOrderVehicleId: { in: unfinishedIds }, status: 'ACTIVE' }, data: { status: 'REPLACED', replacedAt: now, reason: `OS encerrada pelo administrativo: ${closeReason}` } });
+      }
+
+      for (const assignment of wo.assignments) {
+        if (assignment.closure) continue;
+        const assignedLines = assignment.vehicleAssignments.map((item) => item.workOrderVehicle).filter((line) => line.status !== 'CANCELLED');
+        const completedLines = assignedLines.filter((line) => line.status === 'COMPLETED');
+        const startedAt = assignedLines.map((line) => line.service?.startedAt).filter((date): date is Date => !!date);
+        const firstStartedAt = startedAt.length ? new Date(Math.min(...startedAt.map((date) => date.getTime()))) : null;
+        const closure = await tx.serviceClosure.create({ data: {
+          operatorAssignmentId: assignment.id,
+          workOrderId: id,
+          operatorId: assignment.operatorId,
+          category: assignment.category,
+          totalAssigned: assignedLines.length,
+          totalCompleted: completedLines.length,
+          closeReason,
+          firstStartedAt,
+          closedAt: now,
+          durationSeconds: firstStartedAt ? Math.max(0, Math.round((now.getTime() - firstStartedAt.getTime()) / 1000)) : 0,
+        } });
+        await this.audit.log({ userId: adminId, action: 'SERVICE_CLOSED_BY_ADMIN', entity: 'ServiceClosure', entityId: closure.id, newData: { workOrderId: id, operatorAssignmentId: assignment.id, totalAssigned: assignedLines.length, totalCompleted: completedLines.length, cancelled: assignedLines.length - completedLines.length, closeReason } }, tx);
+      }
+
+      await tx.operatorAssignment.updateMany({ where: { workOrderId: id, status: 'ACTIVE' }, data: { status: 'CLOSED' } });
+      const closed = await tx.workOrder.update({ where: { id }, data: { status: 'CLOSED', closedAt: now, closeReason, closedById: adminId } });
+      const removed = removedBefore + unfinished.length;
+      await this.audit.log({ userId: adminId, action: 'WORK_ORDER_CLOSED', entity: 'WorkOrder', entityId: id, newData: { code: wo.code, completed, removed, closeReason } }, tx);
+      return { ok: true, alreadyClosed: false, completed, removed, closeReason: closed.closeReason, closedAt: closed.closedAt };
+    });
   }
 }

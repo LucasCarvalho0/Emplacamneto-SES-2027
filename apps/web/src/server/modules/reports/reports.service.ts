@@ -41,6 +41,7 @@ export class ReportsService {
 
   async general(q: Q) {
     const lineWhere: Prisma.WorkOrderVehicleWhereInput = {
+      status: { not: 'CANCELLED' },
       workOrder: { ...(q.workOrderId ? { id: q.workOrderId } : {}), ...dateRange(q) },
       ...(q.category === 'RETIRA_CHAVE' || q.category === 'NAO_RETIRA_CHAVE' ? { category: q.category } : {}),
     };

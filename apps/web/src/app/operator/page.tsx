@@ -164,11 +164,11 @@ export default function OperatorPage() {
             <h2 className="text-sm font-black text-brand sm:text-lg">Consultar chassi do emplacamento</h2>
             <form className="mt-2 flex min-h-11 min-w-0 items-stretch overflow-hidden rounded-xl border-2 border-brand sm:mt-3 sm:min-h-14" onSubmit={(e) => e.preventDefault()}>
               <ScanLine className="mx-2 h-5 w-5 shrink-0 self-center text-brand sm:mx-4 sm:h-6 sm:w-6" />
-              <input ref={scanRef} value={scanValue} onChange={(e) => setScanValue(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} inputMode="text" autoComplete="off" autoCapitalize="characters" spellCheck={false} aria-label="Ler chassi (VIN)" placeholder="Ler o chassi (VIN)"
+              <input ref={scanRef} value={scanValue} onChange={(e) => setScanValue(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submitScan(e.currentTarget.value); } }} inputMode="text" autoComplete="off" autoCapitalize="characters" spellCheck={false} aria-label="Ler chassi (VIN)" placeholder="Ler o chassi (VIN)"
                 className="min-w-0 flex-1 bg-transparent py-2 text-sm font-semibold tracking-wide outline-none sm:py-3 sm:text-lg sm:tracking-wider" />
               <Button type="button" disabled={busy || !normalizeVin(scanValue)} onClick={() => submitScan(scanValue)} className="h-auto min-h-11 min-w-[5.5rem] shrink-0 items-center justify-center rounded-l-none rounded-r-[0.6rem] px-2 sm:min-h-14 sm:min-w-[8rem] sm:px-6"><Search className="h-5 w-5" /><span>Buscar</span></Button>
             </form>
-            <p className="mt-1 text-[10px] leading-tight text-muted-foreground sm:mt-2 sm:text-xs">Leia ou digite o VIN e toque em Buscar para conferir se o veiculo esta na sua OS.</p>
+            <p className="mt-1 text-[10px] leading-tight text-muted-foreground sm:mt-2 sm:text-xs">Bipe o VIN para consultar automaticamente ou digite e toque em Buscar.</p>
           </div>
         ) : s ? (
           <div className="mt-2 rounded-lg bg-amber-50 p-2 text-center text-xs font-semibold text-amber-800 sm:text-sm">Separe e confirme as placas da OS antes de iniciar o emplacamento.</div>
@@ -283,20 +283,22 @@ export default function OperatorPage() {
           )}
           {result.info && <p className="text-lg">{result.info.completedAt && `Em ${fmtDateTime(result.info.completedAt)}`}{result.info.operatorName && ` por ${result.info.operatorName}`}</p>}
           {result.code === 'CONFIRM_START' && result.vehicle && result.info?.operationId && (
-            <Button size="lg" className="h-20 w-full max-w-md bg-white text-xl text-blue-800 hover:bg-white/90 sm:text-2xl" disabled={busy} onClick={() => { const id = result.vehicle!.id; const operationId = result.info!.operationId!; call({ kind: 'start', id, operationId }); }}>{busy ? 'INICIANDO...' : 'OK — CONFIRMAR INÍCIO DESTE VEÍCULO'}</Button>
+            <Button size="lg" className="h-20 w-full max-w-md bg-orange-500 text-xl font-black text-white hover:bg-orange-600 sm:text-2xl" disabled={busy} onClick={() => { const id = result.vehicle!.id; const operationId = result.info!.operationId!; call({ kind: 'start', id, operationId }); }}>{busy ? 'INICIANDO...' : 'CONFIRMAR'}</Button>
           )}
           {result.code === 'CONFIRM_FINISH' && result.vehicle && (
-            <Button size="lg" className="h-20 w-full max-w-md bg-white text-2xl text-blue-800 hover:bg-white/90" disabled={busy} onClick={() => { const id = result.vehicle!.id; setResult(null); call({ kind: 'complete', id, operationId: crypto.randomUUID() }); }}>CONFIRMAR CONCLUSÃO</Button>
+            <Button size="lg" className="h-20 w-full max-w-md bg-orange-500 text-2xl font-black text-white hover:bg-orange-600" disabled={busy} onClick={() => { const id = result.vehicle!.id; setResult(null); call({ kind: 'complete', id, operationId: crypto.randomUUID() }); }}>{busy ? 'CONFIRMANDO...' : 'CONFIRMAR'}</Button>
           )}
           <Button
             type="button"
             size="lg"
-            variant={result.code === 'CONFIRM_FINISH' || result.code === 'CONFIRM_START' ? 'outline' : 'default'}
+            variant={result.code === 'CONFIRM_FINISH' || result.code === 'CONFIRM_START' ? 'danger' : 'default'}
             className={cn(
               'h-16 w-full max-w-md text-xl font-black shadow-lg sm:h-20 sm:text-2xl',
               result.code === 'CONFIRM_FINISH' || result.code === 'CONFIRM_START'
-                ? 'border-2 border-white bg-transparent text-white hover:bg-white/20'
-                : 'border-2 border-white bg-white text-slate-900 hover:bg-white/90',
+                ? 'border-2 border-white bg-red-600 text-white hover:bg-red-700'
+                : result.ok
+                  ? 'border-2 border-white bg-emerald-800 text-white hover:bg-emerald-900'
+                  : 'border-2 border-white bg-red-800 text-white hover:bg-red-900',
             )}
             aria-label={result.code === 'CONFIRM_FINISH' || result.code === 'CONFIRM_START' ? 'Voltar para a leitura' : 'OK, voltar para a leitura'}
             onClick={dismiss}

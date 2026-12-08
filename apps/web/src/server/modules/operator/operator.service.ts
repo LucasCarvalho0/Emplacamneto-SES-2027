@@ -168,7 +168,7 @@ export class OperatorService {
       });
       const remaining = await tx.workOrderVehicle.count({ where: { workOrderId: assignment.workOrderId, status: { notIn: ['COMPLETED', 'CANCELLED'] } } });
       const activeAssignments = await tx.operatorAssignment.count({ where: { workOrderId: assignment.workOrderId, status: 'ACTIVE' } });
-      if (remaining === 0 && activeAssignments === 0) await tx.workOrder.update({ where: { id: assignment.workOrderId }, data: { status: 'CLOSED', closedAt: now } });
+      if (remaining === 0 && activeAssignments === 0) await tx.workOrder.update({ where: { id: assignment.workOrderId }, data: { status: 'CLOSED', closedAt: now, closedById: user.id } });
       const auditData = JSON.parse(JSON.stringify({ ...closure, released, pendingAdmin })) as Prisma.InputJsonValue;
       await this.audit.log({ userId: user.id, action: 'SERVICE_CLOSED', entity: 'ServiceClosure', entityId: closure.id, newData: auditData }, tx);
       return { ok: true, closure, released, pendingAdmin };

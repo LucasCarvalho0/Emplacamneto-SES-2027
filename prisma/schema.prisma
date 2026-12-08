@@ -53,6 +53,7 @@ enum VehicleAssignmentStatus {
 enum ServiceStatus {
   IN_PROGRESS
   COMPLETED
+  CANCELLED
 }
 
 enum ScanEventType {
@@ -111,6 +112,7 @@ model User {
   auditLogs           AuditLog[]
   importBatches       ImportBatch[]
   workOrders          WorkOrder[]
+  workOrdersClosed    WorkOrder[] @relation("WorkOrderCloser")
   locationChanges     LocationHistory[]
   platePreparations   WorkOrderVehicle[] @relation("PlatePreparationChecker")
 }
@@ -140,6 +142,9 @@ model WorkOrder {
   importedBy     User            @relation(fields: [importedById], references: [id])
   importedAt     DateTime        @default(now())
   closedAt       DateTime?
+  closeReason    String?         @db.VarChar(1000)
+  closedById     String?
+  closedBy       User?           @relation("WorkOrderCloser", fields: [closedById], references: [id], onDelete: SetNull)
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 

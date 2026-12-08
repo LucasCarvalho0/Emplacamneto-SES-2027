@@ -101,9 +101,9 @@ export default function WorkOrdersPage() {
       <Card>
         <CardHeader>Ordens importadas</CardHeader>
         {list.data?.length ? (
-          <Table><thead><tr><Th>Código</Th><Th>Data</Th><Th>Arquivo</Th><Th>Importada por</Th><Th>Veículos</Th><Th>Concluídos</Th><Th>Situação</Th></tr></thead>
+          <Table><thead><tr><Th>Código</Th><Th>Data</Th><Th>Arquivo</Th><Th>Importada por</Th><Th>Veículos ativos</Th><Th>Concluídos</Th><Th>Retirados</Th><Th>Situação</Th></tr></thead>
             <tbody>{list.data.map((o) => (
-              <tr key={o.id}><Td><Button variant="outline" size="sm" asChild><Link href={`/admin/work-orders/${o.id}`}>{o.code}</Link></Button></Td><Td>{fmtDate(o.serviceDate)}</Td><Td>{o.sourceFileName}</Td><Td>{o.importedBy}<br /><span className="text-xs text-muted-foreground">{fmtDateTime(o.importedAt)}</span></Td><Td>{o.total}</Td><Td>{o.byStatus.COMPLETED ?? 0}</Td><Td><StatusBadge status={o.status} /></Td></tr>
+              <tr key={o.id}><Td><Button variant="outline" size="sm" asChild><Link href={`/admin/work-orders/${o.id}`}>{o.code}</Link></Button></Td><Td>{fmtDate(o.serviceDate)}</Td><Td>{o.sourceFileName}</Td><Td>{o.importedBy}<br /><span className="text-xs text-muted-foreground">{fmtDateTime(o.importedAt)}</span></Td><Td>{o.total}</Td><Td>{o.byStatus.COMPLETED ?? 0}</Td><Td>{o.removed ?? 0}</Td><Td><StatusBadge status={o.status} /></Td></tr>
             ))}</tbody></Table>
         ) : <Empty />}
       </Card>

@@ -32,6 +32,7 @@ const confirmImportSchema = z.object({
   importValidOnly: z.boolean().default(false),
 });
 const noteSchema = z.object({ note: z.string().trim().min(1).max(500) });
+const closeWorkOrderSchema = z.object({ reason: z.string().trim().min(3).max(1000) });
 
 function rateLimit(key: string, max: number, windowMs = 60_000) {
   const now = Date.now();
@@ -234,6 +235,11 @@ async function dispatch(request: NextRequest) {
   if (path[0] === 'work-orders' && path[1] && path.length === 2 && method === 'GET') {
     requireRole(user, 'ADMIN');
     return json(await services.workOrders.detail(path[1]));
+  }
+  if (path[0] === 'work-orders' && path[1] && path[2] === 'close' && path.length === 3 && method === 'POST') {
+    requireRole(user, 'ADMIN');
+    const input = validate(closeWorkOrderSchema, await bodyJson(request));
+    return json(await services.workOrders.close(path[1], input.reason, user.id));
   }
 
   if (route === 'assignments/preview' && method === 'POST') {
