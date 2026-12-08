@@ -6,12 +6,13 @@ import { AuditService } from '../../common/audit.service';
 export class OccurrencesService {
   constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
 
-  list(status?: 'OPEN' | 'RESOLVED', q?: string) {
+  list(status?: 'OPEN' | 'RESOLVED' | '', q?: string) {
     const needle = (q ?? '').trim().toUpperCase();
+    const activeOnly = { status: 'OPEN' as const, workOrder: { status: 'OPEN' as const }, workOrderVehicle: { status: 'OUT_OF_SLOT' as const } };
     return this.prisma.outOfSlotOccurrence.findMany({
       where: {
-        ...(status ? { status } : {}),
-        ...(needle ? { OR: [{ vehicle: { vin: { contains: needle } } }, { workOrderVehicle: { plate: { contains: needle } } }, { operator: { name: { contains: q!.trim(), mode: 'insensitive' } } }, { operator: { registrationNumber: { contains: q!.trim() } } }] } : {}),
+        ...(status === 'RESOLVED' ? { status: 'RESOLVED' as const } : status === 'OPEN' ? activeOnly : { OR: [{ status: 'RESOLVED' as const }, activeOnly] }),
+        ...(needle ? { AND: [{ OR: [{ vehicle: { vin: { contains: needle } } }, { workOrderVehicle: { plate: { contains: needle } } }, { operator: { name: { contains: q!.trim(), mode: 'insensitive' } } }, { operator: { registrationNumber: { contains: q!.trim() } } }] }] } : {}),
       },
       orderBy: { reportedAt: 'desc' }, take: 300,
       include: { vehicle: true, operator: { select: { name: true, registrationNumber: true } }, workOrder: { select: { code: true } }, workOrderVehicle: { select: { plate: true, currentLocation: true, status: true, category: true } } },
