@@ -67,7 +67,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </div>
         {(desktopNavVisible || open) && <>
           <PlateBanner compact className="mb-4 border-4" />
-        <nav className="min-h-0 flex-1 space-y-1.5 overflow-y-auto">
+        <nav className="admin-nav-scroll min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain">
           {NAV.map(({ href, label, icon: Icon }) => (
             <Link key={href} href={href} onClick={() => setOpen(false)} className={cn('flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-blue-100/80 transition duration-150 hover:bg-white/[0.08] hover:text-white', (href === '/admin' ? path === href : path.startsWith(href)) && 'bg-blue-600 text-white shadow-lg shadow-blue-950/30 hover:bg-blue-500')}>
               <Icon className="h-4 w-4" /> {label}

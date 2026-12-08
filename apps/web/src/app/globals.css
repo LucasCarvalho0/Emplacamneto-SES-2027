@@ -13,6 +13,8 @@ body {
   text-rendering: optimizeLegibility;
 }
 * { @apply border-border; }
+.admin-nav-scroll { scrollbar-width: none; -ms-overflow-style: none; }
+.admin-nav-scroll::-webkit-scrollbar { display: none; }
 ::selection { color: #082b66; background: #dbeafe; }
 
 @media (prefers-reduced-motion: reduce) {
