@@ -14,7 +14,7 @@ export default function OutOfSlotPage() {
   const qc = useQueryClient();
   const [status, setStatus] = useState<'OPEN' | 'RESOLVED' | ''>('OPEN');
   const [text, setText] = useState('');
-  const q = useQuery({ queryKey: ['occurrences', status, text], queryFn: () => api<any[]>(`/occurrences${qs({ status, q: text })}`), refetchInterval: 10_000 });
+  const q = useQuery({ queryKey: ['occurrences', status, text], queryFn: () => api<any[]>(`/occurrences${qs({ status, q: text })}`), refetchInterval: 3_000 });
   const [row, setRow] = useState<{ id: string; loc: string; note: string } | null>(null);
   const resolve = useMutation({
     mutationFn: () => api(`/occurrences/${row!.id}/resolve`, { method: 'POST', json: { newLocation: row!.loc || undefined, note: row!.note || undefined } }),

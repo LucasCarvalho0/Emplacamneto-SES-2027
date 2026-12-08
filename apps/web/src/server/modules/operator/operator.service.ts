@@ -11,7 +11,7 @@ export class OperatorService {
   private myLines(userId: string) {
     return this.prisma.workOrderVehicle.findMany({
       where: { status: { not: 'CANCELLED' }, workOrder: { status: 'OPEN' }, assignments: { some: { status: 'ACTIVE', operatorAssignment: { operatorId: userId, status: 'ACTIVE' } } } },
-      include: { vehicle: true, workOrder: { select: { code: true } }, assignments: { where: { status: 'ACTIVE' }, include: { operatorAssignment: true } } },
+      include: { vehicle: true, workOrder: { select: { code: true } }, assignments: { where: { status: 'ACTIVE' }, include: { operatorAssignment: true } }, occurrences: { where: { operatorId: userId, status: 'RESOLVED' }, orderBy: { resolvedAt: 'desc' }, take: 1, select: { originalLocation: true, newLocation: true, adminNote: true, resolvedAt: true } } },
     });
   }
 
@@ -54,7 +54,7 @@ export class OperatorService {
           { workOrderCode: a.workOrder.code, location: a.currentLocation, plate: a.plate, sequence: a.sequence },
           { workOrderCode: b.workOrder.code, location: b.currentLocation, plate: b.plate, sequence: b.sequence },
         ))
-      .map((l) => ({ id: l.id, vin: l.vehicle.vin, plate: l.plate, model: l.vehicle.model, color: l.vehicle.color, client: l.client, location: l.currentLocation, category: l.category, status: l.status, workOrderId: l.workOrderId, workOrder: l.workOrder.code, platePreparationStatus: l.platePreparationStatus, platePreparedAt: l.platePreparedAt, operatorAssignmentId: l.assignments[0]?.operatorAssignment.id }));
+      .map((l) => ({ id: l.id, vin: l.vehicle.vin, plate: l.plate, model: l.vehicle.model, color: l.vehicle.color, client: l.client, location: l.currentLocation, category: l.category, status: l.status, workOrderId: l.workOrderId, workOrder: l.workOrder.code, platePreparationStatus: l.platePreparationStatus, platePreparedAt: l.platePreparedAt, operatorAssignmentId: l.assignments[0]?.operatorAssignment.id, resolvedOutOfSlot: l.occurrences[0] ?? null }));
   }
 
   /** Registra a busca física da placa atribuída ao operador e preserva a trilha no audit log. */

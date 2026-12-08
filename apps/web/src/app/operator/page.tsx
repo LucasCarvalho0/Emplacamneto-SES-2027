@@ -12,7 +12,7 @@ import { StatusBadge } from '@/components/ui/badge';
 import { ErrorNote } from '@/components/page-title';
 import { PwaInstallButton } from '@/components/pwa-install-button';
 
-interface Vehicle { id: string; vin: string; plate: string; model: string; color: string; client: string; location: string; category: string; status: string; workOrderId: string; workOrder: string; operatorAssignmentId?: string; platePreparationStatus: 'PENDING' | 'FOUND' | 'NOT_FOUND'; platePreparedAt?: string | null }
+interface Vehicle { id: string; vin: string; plate: string; model: string; color: string; client: string; location: string; category: string; status: string; workOrderId: string; workOrder: string; operatorAssignmentId?: string; platePreparationStatus: 'PENDING' | 'FOUND' | 'NOT_FOUND'; platePreparedAt?: string | null; resolvedOutOfSlot?: { originalLocation: string; newLocation: string | null; adminNote: string | null } | null }
 interface ScanRes { ok: boolean; code: string; message: string; action?: string; vehicle?: Vehicle; info?: { completedAt?: string; operatorName?: string; operationId?: string }; pendencies?: any[] }
 type Pending = { kind: 'scan'; vin: string; operationId: string } | { kind: 'start' | 'complete'; id: string; operationId: string } | null;
 type CloseRequest = { assignment: any; step: 'confirm' | 'reason'; reason: string; error?: string };
@@ -22,6 +22,7 @@ export default function OperatorPage() {
   const qc = useQueryClient();
   const scanRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState('');
+  const [vehicleView, setVehicleView] = useState<'distributed' | 'completed' | 'outOfSlot'>('distributed');
   const [scanValue, setScanValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -33,8 +34,8 @@ export default function OperatorPage() {
   const [closingBusy, setClosingBusy] = useState(false);
 
   const me = useQuery({ queryKey: ['me'], queryFn: () => api<{ user: { role: string } }>('/auth/me') });
-  const summary = useQuery({ queryKey: ['op-summary'], queryFn: () => api<any>('/operator/summary'), refetchInterval: 20_000 });
-  const vehicles = useQuery({ queryKey: ['op-vehicles', search], queryFn: () => api<Vehicle[]>(`/operator/vehicles?q=${encodeURIComponent(search)}`), refetchInterval: 20_000 });
+  const summary = useQuery({ queryKey: ['op-summary'], queryFn: () => api<any>('/operator/summary'), refetchInterval: 3_000 });
+  const vehicles = useQuery({ queryKey: ['op-vehicles', search], queryFn: () => api<Vehicle[]>(`/operator/vehicles?q=${encodeURIComponent(search)}`), refetchInterval: 3_000 });
   const s = summary.data;
   useEffect(() => { if (me.data && me.data.user.role !== 'OPERATOR') router.replace('/admin'); }, [me.data, router]);
 
@@ -147,8 +148,13 @@ export default function OperatorPage() {
     preparationOrders.get(vehicle.workOrderId)?.vehicles.push(vehicle);
   }
   for (const group of preparationOrders.values()) group.vehicles.sort((a, b) => compareYardLocations(a.location, b.location) || comparePlatesAlphabetically(a, b));
+  const visibleVehicles = (vehicles.data ?? []).filter((vehicle) => vehicleView === 'completed'
+    ? vehicle.status === 'COMPLETED'
+    : vehicleView === 'outOfSlot'
+      ? vehicle.status === 'OUT_OF_SLOT'
+      : !['COMPLETED', 'OUT_OF_SLOT', 'CANCELLED'].includes(vehicle.status));
   const vehiclesByWorkOrder = new Map<string, { code: string; vehicles: Vehicle[] }>();
-  for (const vehicle of vehicles.data ?? []) {
+  for (const vehicle of visibleVehicles) {
     const group = vehiclesByWorkOrder.get(vehicle.workOrderId) ?? { code: vehicle.workOrder, vehicles: [] };
     group.vehicles.push(vehicle);
     vehiclesByWorkOrder.set(vehicle.workOrderId, group);
@@ -248,14 +254,26 @@ export default function OperatorPage() {
           <p className="py-8 text-center text-sm text-muted-foreground">Não foi possível carregar as ordens. Tente novamente.</p>
         ) : (
           <>
+            <div className="mb-3 grid grid-cols-3 gap-1.5" role="tablist" aria-label="Situação dos veículos">
+              {([
+                ['distributed', 'Distribuídos', (vehicles.data ?? []).filter((v) => !['COMPLETED', 'OUT_OF_SLOT', 'CANCELLED'].includes(v.status)).length, 'border-blue-700 bg-blue-700 text-white'],
+                ['completed', 'Feitos', (vehicles.data ?? []).filter((v) => v.status === 'COMPLETED').length, 'border-emerald-700 bg-emerald-700 text-white'],
+                ['outOfSlot', 'Fora de vaga', (vehicles.data ?? []).filter((v) => v.status === 'OUT_OF_SLOT').length, 'border-orange-600 bg-orange-600 text-white'],
+              ] as const).map(([key, label, count, activeClass]) => (
+                <button key={key} type="button" role="tab" aria-selected={vehicleView === key} onClick={() => setVehicleView(key)} className={cn('min-h-12 rounded-xl border-2 px-1 py-1 text-[11px] font-black leading-tight sm:min-h-14 sm:text-sm', vehicleView === key ? activeClass : 'border-slate-200 bg-white text-slate-700')}>
+                  <span className="block">{label}</span><span className="mt-0.5 block text-base sm:text-lg">{count}</span>
+                </button>
+              ))}
+            </div>
             <Input placeholder="Pesquisar chassi, placa ou vaga" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <p className="mt-2 text-xs font-semibold text-slate-600">{vehicleView === 'distributed' ? 'Veículos distribuídos e pendentes para continuar o processo.' : vehicleView === 'completed' ? 'Histórico dos veículos já emplacados.' : 'Veículos aguardando a correção de vaga pelo administrativo.'}</p>
             <div className="mt-3 space-y-5">
               {[...vehiclesByWorkOrder.values()].map((group) => (
                 <section key={group.code} className="space-y-2">
                   <h2 className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-black text-brand">OS {group.code} &middot; vagas na ordem do p&aacute;tio</h2>
                   <ul className="space-y-2 sm:space-y-3">
                     {group.vehicles.map((v, i) => (
-                      <li key={v.id} className={cn('rounded-2xl border p-3 shadow-sm transition-shadow hover:shadow-md sm:p-4', v.status === 'COMPLETED' ? 'border-emerald-200 bg-emerald-50/50 opacity-75' : v.status === 'IN_PROGRESS' ? 'border-amber-300 bg-amber-50' : v.status === 'OUT_OF_SLOT' ? 'border-orange-300 bg-orange-50' : 'border-slate-200 bg-white')}>
+                      <li key={v.id} className={cn('rounded-2xl border p-3 shadow-sm transition-shadow hover:shadow-md sm:p-4', v.status === 'COMPLETED' ? 'border-emerald-200 bg-emerald-50/50' : v.status === 'IN_PROGRESS' ? 'border-amber-300 bg-amber-50' : v.status === 'OUT_OF_SLOT' ? 'border-orange-300 bg-orange-50' : v.resolvedOutOfSlot ? 'border-violet-300 bg-violet-50' : 'border-slate-200 bg-white')}>
                         <div className="flex min-w-0 items-start justify-between gap-2">
                           <div className="min-w-0"><p className="text-[10px] text-muted-foreground sm:text-xs">#{i + 1} &middot; VAGA</p><p className="break-all text-2xl font-black leading-tight text-brand sm:text-3xl">{v.location}</p></div>
                           <div className="shrink-0 text-right"><StatusBadge status={v.status} /><p className="mt-0.5 text-xl font-black leading-tight tracking-wider sm:mt-1 sm:text-2xl sm:tracking-widest">{v.plate}</p></div>
@@ -263,15 +281,16 @@ export default function OperatorPage() {
                         <p className="mt-1 break-all font-mono text-xs font-semibold sm:text-sm">{v.vin}</p>
                         <p className="break-words text-sm">{v.model} &middot; {v.color} &middot; {v.client}</p>
                         <p className="text-[10px] uppercase text-muted-foreground sm:text-[11px]">{CATEGORY_LABEL[v.category as keyof typeof CATEGORY_LABEL]}</p>
+                        {v.resolvedOutOfSlot && <div className="mt-2 rounded-lg border border-violet-200 bg-white/80 p-2 text-xs font-semibold text-violet-900"><span className="font-black">FORA DE VAGA · ADMINISTRATIVO ATUALIZOU</span><p className="mt-1">Você informou <b>{v.resolvedOutOfSlot.originalLocation}</b> · nova vaga <b>{v.resolvedOutOfSlot.newLocation ?? v.location}</b></p>{v.resolvedOutOfSlot.adminNote && <p className="mt-1 break-words font-normal">{v.resolvedOutOfSlot.adminNote}</p>}</div>}
                         {v.status === 'ASSIGNED' && <Button variant="outline" size="lg" className="mt-2 w-full border-orange-500 text-orange-700 hover:bg-orange-50" onClick={() => setOos({ v, note: '', operationId: crypto.randomUUID() })}><MapPinOff className="h-5 w-5" /> INFORMAR FORA DE VAGA</Button>}
                       </li>
                     ))}
                   </ul>
                 </section>
               ))}
-              {vehicles.data?.length === 0 && !vehicles.isError && <p className="py-8 text-center text-muted-foreground">Nenhum ve&iacute;culo atribu&iacute;do a voc&ecirc;.</p>}
+              {visibleVehicles.length === 0 && !vehicles.isError && <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-8 text-center text-sm font-medium text-slate-600">{vehicleView === 'completed' ? 'Ainda não há veículos emplacados.' : vehicleView === 'outOfSlot' ? 'Não há veículos fora de vaga aguardando o administrativo.' : 'Nenhum veículo atribuído a você.'}</p>}
             </div>
-            {s.assignments.filter((a: any) => a.status === 'ACTIVE' && a.serviceStarted).map((a: any) => (
+            {vehicleView === 'distributed' && s.assignments.filter((a: any) => a.status === 'ACTIVE' && a.serviceStarted).map((a: any) => (
               <Button key={a.id} size="sm" variant="success" className="mt-4 h-auto min-h-9 w-full whitespace-normal px-2 py-2 text-xs leading-tight sm:text-sm" onClick={() => requestCloseService(a)}>ENCERRAR LOTE {a.batchNumber} — {CATEGORY_LABEL[a.category as keyof typeof CATEGORY_LABEL]}</Button>
             ))}
           </>
