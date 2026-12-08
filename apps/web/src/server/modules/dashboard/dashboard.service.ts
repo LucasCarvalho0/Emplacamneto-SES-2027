@@ -66,7 +66,7 @@ export class DashboardService {
         }
       }
       return {
-        assignmentId: a.id, batchNumber: a.batchNumber, operator: a.operator.name, registration: a.operator.registrationNumber, workOrder: a.workOrder.code, category: CATEGORY_LABEL[a.category], closeReason: a.closure?.closeReason ?? null,
+        assignmentId: a.id, batchNumber: a.batchNumber, operator: a.operator?.name ?? 'Acesso excluído', registration: a.operator?.registrationNumber ?? '', workOrder: a.workOrder.code, category: CATEGORY_LABEL[a.category], closeReason: a.closure?.closeReason ?? null,
         assigned, completed, pending: assigned - completed, outOfSlot: lines.filter((l) => l.status === 'OUT_OF_SLOT').length,
         platesAssigned: linesToPrepare.length, platesFound, platesNotFound: platesNotFound.length, platePreparationClosedAt: a.platePreparationClosedAt,
         notFoundPlates: platesNotFound.map((l) => ({ plate: l.plate, vin: l.vehicle.vin, location: l.currentLocation })),

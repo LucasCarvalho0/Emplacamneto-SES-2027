@@ -30,16 +30,18 @@ export class OccurrencesService {
   /** Encerra a ocorrência (opcionalmente com nova vaga). A ocorrência original NUNCA é apagada. */
   async resolve(id: string, input: { newLocation?: string; note?: string }, actorId: string) {
     return this.prisma.critical(async (tx) => {
-      const occ = await tx.outOfSlotOccurrence.findUnique({ where: { id }, include: { workOrderVehicle: true } });
+      const occ = await tx.outOfSlotOccurrence.findUnique({ where: { id }, include: { workOrderVehicle: { include: { assignments: { where: { status: 'ACTIVE' }, include: { operatorAssignment: { select: { operatorId: true, status: true } } } } } } } });
       if (!occ) throw new NotFoundException('Ocorrência não encontrada');
       if (occ.status !== 'OPEN') throw new ConflictException('Ocorrência já encerrada');
       const line = occ.workOrderVehicle;
       if (line.status !== 'OUT_OF_SLOT') throw new ConflictException(`Veículo não está mais fora de vaga (status ${line.status})`);
 
       const newLoc = input.newLocation ? normalizeLocation(input.newLocation) : null;
+      const hasActiveOperator = line.assignments.some((assignment) => assignment.operatorAssignment.status === 'ACTIVE' && !!assignment.operatorAssignment.operatorId);
+      const nextStatus = hasActiveOperator ? 'ASSIGNED' : 'PENDING';
       const back = await tx.workOrderVehicle.updateMany({
         where: { id: line.id, status: 'OUT_OF_SLOT', version: line.version },
-        data: { status: 'ASSIGNED', version: { increment: 1 }, ...(newLoc ? { currentLocation: newLoc } : {}) },
+        data: { status: nextStatus, version: { increment: 1 }, ...(newLoc ? { currentLocation: newLoc } : {}) },
       });
       if (back.count !== 1) throw new ConflictException('O veículo foi alterado neste instante. Atualize a tela.');
       if (newLoc && newLoc !== line.currentLocation)

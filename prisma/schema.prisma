@@ -139,8 +139,8 @@ model WorkOrder {
   sourceFileHash String
   serviceDate    DateTime        @db.Date
   status         WorkOrderStatus @default(OPEN)
-  importedById   String
-  importedBy     User            @relation(fields: [importedById], references: [id])
+  importedById   String?
+  importedBy     User?           @relation(fields: [importedById], references: [id], onDelete: SetNull)
   importedAt     DateTime        @default(now())
   closedAt       DateTime?
   closeReason    String?         @db.VarChar(1000)
@@ -217,12 +217,12 @@ model OperatorAssignment {
   id           String           @id @default(cuid())
   workOrderId  String
   workOrder    WorkOrder        @relation(fields: [workOrderId], references: [id])
-  operatorId   String
-  operator     User             @relation("AssignmentOperator", fields: [operatorId], references: [id])
+  operatorId   String?
+  operator     User?            @relation("AssignmentOperator", fields: [operatorId], references: [id], onDelete: SetNull)
   category     Category
   batchNumber  Int              @default(1)
-  assignedById String
-  assignedBy   User             @relation("AssignmentAssigner", fields: [assignedById], references: [id])
+  assignedById String?
+  assignedBy   User?            @relation("AssignmentAssigner", fields: [assignedById], references: [id], onDelete: SetNull)
   assignedAt   DateTime         @default(now())
   status       AssignmentStatus @default(ACTIVE)
   platePreparationClosedAt DateTime?
@@ -253,8 +253,8 @@ model VehicleService {
   id                 String           @id @default(cuid())
   workOrderVehicleId String           @unique
   workOrderVehicle   WorkOrderVehicle @relation(fields: [workOrderVehicleId], references: [id])
-  operatorId         String
-  operator           User             @relation(fields: [operatorId], references: [id])
+  operatorId         String?
+  operator           User?            @relation(fields: [operatorId], references: [id], onDelete: SetNull)
   status             ServiceStatus    @default(IN_PROGRESS)
   startedAt          DateTime
   secondReadAt       DateTime?
@@ -274,8 +274,8 @@ model ScanEvent {
   vehicleService     VehicleService? @relation(fields: [vehicleServiceId], references: [id])
   workOrderVehicleId String?
   vinRead            String
-  operatorId         String
-  operator           User            @relation(fields: [operatorId], references: [id])
+  operatorId         String?
+  operator           User?           @relation(fields: [operatorId], references: [id], onDelete: SetNull)
   eventType          ScanEventType
   result             String
   message            String?
@@ -297,8 +297,8 @@ model OutOfSlotOccurrence {
   vehicle            Vehicle          @relation(fields: [vehicleId], references: [id])
   workOrderId        String
   workOrder          WorkOrder        @relation(fields: [workOrderId], references: [id])
-  operatorId         String
-  operator           User             @relation("OccurrenceReporter", fields: [operatorId], references: [id])
+  operatorId         String?
+  operator           User?            @relation("OccurrenceReporter", fields: [operatorId], references: [id], onDelete: SetNull)
   originalLocation   String
   reason             String?
   status             OccurrenceStatus @default(OPEN)
@@ -319,8 +319,8 @@ model LocationHistory {
   workOrderVehicle   WorkOrderVehicle @relation(fields: [workOrderVehicleId], references: [id])
   previousLocation   String
   newLocation        String
-  changedById        String
-  changedBy          User             @relation(fields: [changedById], references: [id])
+  changedById        String?
+  changedBy          User?            @relation(fields: [changedById], references: [id], onDelete: SetNull)
   changedAt          DateTime         @default(now())
   reason             String
 
@@ -334,8 +334,8 @@ model ServiceClosure {
   operatorAssignment   OperatorAssignment @relation(fields: [operatorAssignmentId], references: [id])
   workOrderId          String
   workOrder            WorkOrder          @relation(fields: [workOrderId], references: [id])
-  operatorId           String
-  operator             User               @relation(fields: [operatorId], references: [id])
+  operatorId           String?
+  operator             User?              @relation(fields: [operatorId], references: [id], onDelete: SetNull)
   category             Category
   totalAssigned        Int
   totalCompleted       Int
@@ -358,8 +358,8 @@ model ImportBatch {
   parsedRows   Json
   issues       Json
   unknownHeaders Json
-  createdById  String
-  createdBy    User         @relation(fields: [createdById], references: [id])
+  createdById  String?
+  createdBy    User?        @relation(fields: [createdById], references: [id], onDelete: SetNull)
   createdAt    DateTime     @default(now())
   confirmedAt  DateTime?
   workOrderId  String?      @unique

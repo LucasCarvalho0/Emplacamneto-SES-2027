@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BriefcaseBusiness, Eye, EyeOff, History, IdCard, KeyRound, ShieldCheck, UserPlus, Users, X } from 'lucide-react';
+import { BriefcaseBusiness, Eye, EyeOff, History, IdCard, KeyRound, ShieldCheck, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { z } from 'zod';
 import { createUserSchema, resetPasswordSchema, updateUserSchema, type CreateUserInput } from '@sese/shared';
 import { api } from '@/lib/api';
@@ -28,12 +28,14 @@ export default function OperatorsPage() {
   const resetForm = useForm<ResetFormInput>({ resolver: zodResolver(resetFormSchema) });
   const role = watch('role');
   const [editing, setEditing] = useState<any>(null);
+  const [deleting, setDeleting] = useState<any>(null);
   const [resetting, setResetting] = useState<any>(null);
   const [passwordSaved, setPasswordSaved] = useState(false);
   const [showResetPassword, setShowResetPassword] = useState(false);
   const [showResetConfirmation, setShowResetConfirmation] = useState(false);
   const create = useMutation({ mutationFn: (v: CreateUserInput) => api('/users', { method: 'POST', json: v }), onSuccess: () => { reset({ role: 'OPERATOR', shift: 'FIRST' }); qc.invalidateQueries({ queryKey: ['users'] }); } });
   const toggle = useMutation({ mutationFn: (u: any) => api(`/users/${u.id}`, { method: 'PATCH', json: { active: !u.active } }), onSuccess: () => qc.invalidateQueries({ queryKey: ['users'] }) });
+  const deleteUser = useMutation({ mutationFn: (u: any) => api(`/users/${u.id}`, { method: 'DELETE' }), onSuccess: () => { setDeleting(null); setHist(null); qc.invalidateQueries({ queryKey: ['users'] }); } });
   const edit = useMutation({
     mutationFn: ({ id, data }: { id: string; data: UpdateUserInput }) => api(`/users/${id}`, { method: 'PATCH', json: data }),
     onSuccess: () => { setEditing(null); qc.invalidateQueries({ queryKey: ['users'] }); },
@@ -129,6 +131,7 @@ export default function OperatorsPage() {
                   <Button size="sm" variant="outline" className="w-full px-2 text-xs" onClick={() => openEdit(u)}>Editar</Button>
                   <Button size="sm" variant="outline" className="w-full px-2 text-xs" onClick={() => toggle.mutate(u)}>{u.active ? 'Desativar' : 'Reativar'}</Button>
                   <Button size="sm" variant="outline" className="w-full px-2 text-xs" onClick={() => openReset(u)}>Redefinir senha</Button>
+                  <Button size="sm" variant="outline" className="w-full border-red-200 px-2 text-xs text-red-700 hover:bg-red-50" onClick={() => { deleteUser.reset(); setDeleting(u); }}><Trash2 className="h-3.5 w-3.5" />Excluir</Button>
                   {u.role === 'OPERATOR' && <Button type="button" size="sm" variant="outline" className="w-full border-brand/30 px-2 text-xs text-brand hover:bg-blue-50" disabled={showHist.isPending} onClick={() => showHist.mutate(u)}><History className="h-3.5 w-3.5" />{showHist.isPending ? 'Carregando...' : 'Ver histórico'}</Button>}
                 </div>
               </article>
@@ -139,10 +142,10 @@ export default function OperatorsPage() {
             <Table><thead><tr><Th>Nome</Th><Th>Perfil</Th><Th>Matrícula / e-mail</Th><Th>Turno</Th><Th>&Uacute;ltimo acesso</Th><Th>Situação</Th><Th>Ações</Th></tr></thead>
               <tbody>{(users.data ?? []).map((u) => (
                 <tr key={u.id}><Td>{u.name}</Td><Td>{u.role === 'ADMIN' ? 'Administrativo' : 'Operador'}</Td><Td>{u.registrationNumber ?? u.email}</Td><Td>{u.role === 'OPERATOR' ? shiftLabel(u.shift) : '—'}</Td><Td>{fmtDateTime(u.lastLoginAt)}</Td><Td>{u.active ? 'Ativo' : 'Inativo'}</Td>
-                  <Td><div className="flex flex-wrap gap-1"><Button size="sm" variant="outline" onClick={() => openEdit(u)}>Editar</Button><Button size="sm" variant="outline" onClick={() => toggle.mutate(u)}>{u.active ? 'Desativar' : 'Reativar'}</Button><Button size="sm" variant="outline" onClick={() => openReset(u)}>Redefinir senha</Button>{u.role === 'OPERATOR' && <Button type="button" size="sm" variant="outline" className="border-brand/30 text-brand hover:bg-blue-50" disabled={showHist.isPending} onClick={() => showHist.mutate(u)}><History className="h-3.5 w-3.5" />{showHist.isPending ? 'Carregando...' : 'Ver histórico'}</Button>}</div></Td></tr>
+                  <Td><div className="flex flex-wrap gap-1"><Button size="sm" variant="outline" onClick={() => openEdit(u)}>Editar</Button><Button size="sm" variant="outline" onClick={() => toggle.mutate(u)}>{u.active ? 'Desativar' : 'Reativar'}</Button><Button size="sm" variant="outline" onClick={() => openReset(u)}>Redefinir senha</Button><Button size="sm" variant="outline" className="border-red-200 text-red-700 hover:bg-red-50" onClick={() => { deleteUser.reset(); setDeleting(u); }}><Trash2 className="h-3.5 w-3.5" />Excluir</Button>{u.role === 'OPERATOR' && <Button type="button" size="sm" variant="outline" className="border-brand/30 text-brand hover:bg-blue-50" disabled={showHist.isPending} onClick={() => showHist.mutate(u)}><History className="h-3.5 w-3.5" />{showHist.isPending ? 'Carregando...' : 'Ver histórico'}</Button>}</div></Td></tr>
               ))}</tbody></Table>
           </div>
-          <ErrorNote error={toggle.error ?? showHist.error} />
+          <ErrorNote error={toggle.error ?? showHist.error ?? deleteUser.error} />
         </Card>
       </div>
       {editing && (
@@ -213,13 +216,13 @@ export default function OperatorsPage() {
       )}
       {hist && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/70 p-3 backdrop-blur-sm sm:p-6" role="dialog" aria-modal="true" aria-labelledby="operator-history-title">
-          <section className="flex max-h-[92dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-slate-50 shadow-2xl ring-1 ring-white/20">
-            <header className="relative overflow-hidden bg-gradient-to-r from-slate-950 via-blue-950 to-brand px-5 py-5 text-white sm:px-7">
+          <section className="flex max-h-[94dvh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-slate-50 shadow-2xl ring-1 ring-white/20">
+            <header className="relative overflow-hidden bg-gradient-to-r from-slate-950 via-blue-950 to-brand px-4 py-4 text-white sm:px-7 sm:py-5">
               <div className="absolute -right-4 -top-16 h-48 w-48 rounded-full border-[26px] border-white/5" />
               <div className="relative flex items-start justify-between gap-4">
-                <div className="flex min-w-0 items-start gap-3">
+                <div className="flex min-w-0 flex-1 items-start gap-3">
                   <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10"><History className="h-5 w-5 text-cyan-200" /></div>
-                  <div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-200">Registro do colaborador</p><h2 id="operator-history-title" className="mt-1 break-words text-xl font-black sm:text-2xl">Histórico de {hist.u.name}</h2><p className="mt-1 text-xs text-blue-100/80">Matrícula {hist.u.registrationNumber ?? 'não informada'} · atividades e encerramentos registrados</p></div>
+                  <div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-200">Registro do colaborador</p><h2 id="operator-history-title" className="mt-1 text-xl font-black leading-tight sm:text-2xl">Hist&oacute;rico</h2><p className="mt-1 break-words text-2xl font-black leading-tight sm:text-3xl">{hist.u.name}</p><p className="mt-2 break-words text-xs leading-relaxed text-blue-100/80 sm:text-sm">Matr&iacute;cula {hist.u.registrationNumber ?? 'n\u00e3o informada'} &middot; atividades e encerramentos registrados</p></div>
                 </div>
                 <Button type="button" variant="outline" size="icon" aria-label="Fechar histórico" className="shrink-0 border-white/30 bg-white/10 text-white hover:bg-white/20" onClick={() => setHist(null)}><X className="h-5 w-5" /></Button>
               </div>
@@ -252,6 +255,20 @@ export default function OperatorsPage() {
               </section>
             </div>
             <footer className="flex shrink-0 justify-end border-t border-slate-200 bg-white p-3 sm:px-7"><Button type="button" onClick={() => setHist(null)}>Fechar histórico</Button></footer>
+          </section>
+        </div>
+      )}
+      {deleting && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/70 p-3 backdrop-blur-sm sm:p-6" role="dialog" aria-modal="true" aria-labelledby="delete-user-title">
+          <section className="w-full max-w-lg space-y-4 rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
+            <div><p className="text-xs font-bold uppercase tracking-wide text-red-700">Exclusão permanente</p><h2 id="delete-user-title" className="mt-1 text-xl font-black text-slate-900 sm:text-2xl">Tem certeza que deseja excluir este {deleting.role === 'OPERATOR' ? 'operador' : 'administrativo'}?</h2></div>
+            <p className="break-words text-sm leading-relaxed text-slate-700"><b>{deleting.name}</b> perderá o acesso e o cadastro será removido. Os registros operacionais serão mantidos sem vínculo com a conta. Veículos sem emplacamento iniciado voltarão para a fila; ocorrências fora de vaga aguardam o administrativo.</p>
+            {deleting.role === 'OPERATOR' && <p className="rounded-lg bg-amber-50 p-3 text-xs font-medium text-amber-900">Finalize ou resolva primeiro qualquer emplacamento que esteja em andamento para este operador.</p>}
+            <ErrorNote error={deleteUser.error} />
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button type="button" variant="outline" className="w-full sm:w-auto" disabled={deleteUser.isPending} onClick={() => setDeleting(null)}>Cancelar</Button>
+              <Button type="button" variant="danger" className="w-full sm:w-auto" disabled={deleteUser.isPending} onClick={() => deleteUser.mutate(deleting)}><Trash2 className="h-4 w-4" />{deleteUser.isPending ? 'Excluindo...' : 'Sim, excluir permanentemente'}</Button>
+            </div>
           </section>
         </div>
       )}

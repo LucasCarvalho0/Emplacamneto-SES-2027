@@ -58,8 +58,8 @@ export function HistorySearch({ compact = false }: { compact?: boolean }) {
               </dl>
               {(r.occurrences.length > 0 || r.locationChanges.length > 0) && (
                 <div className="mt-3 rounded bg-muted p-2 text-xs">
-                  {r.occurrences.map((o: any) => <p key={o.id}>⚠ Fora de vaga em {fmtDateTime(o.reportedAt)} (vaga {o.originalLocation}) por {o.operator.name} — {o.status === 'RESOLVED' ? `resolvida${o.newLocation ? ` → ${o.newLocation}` : ''}` : 'aberta'}</p>)}
-                  {r.locationChanges.map((l: any) => <p key={l.id}>📍 {l.previousLocation} → {l.newLocation} em {fmtDateTime(l.changedAt)} por {l.changedBy.name}: {l.reason}</p>)}
+                  {r.occurrences.map((o: any) => <p key={o.id}>⚠ Fora de vaga em {fmtDateTime(o.reportedAt)} (vaga {o.originalLocation}) por {o.operator?.name ?? 'colaborador excluído'} — {o.status === 'RESOLVED' ? `resolvida${o.newLocation ? ` → ${o.newLocation}` : ''}` : 'aberta'}</p>)}
+                  {r.locationChanges.map((l: any) => <p key={l.id}>📍 {l.previousLocation} → {l.newLocation} em {fmtDateTime(l.changedAt)} por {l.changedBy?.name ?? 'colaborador excluído'}: {l.reason}</p>)}
                 </div>
               )}
             </Card>

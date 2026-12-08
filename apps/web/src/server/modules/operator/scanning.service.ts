@@ -78,7 +78,7 @@ export class ScanningService {
       if (decision.code === 'ALREADY_DONE' && completedLine?.service) {
         extra.info = { completedAt: completedLine.service.completedAt?.toISOString() };
         // nome de outro operador só aparece se for o próprio usuário (respeita permissões)
-        if (completedLine.service.operatorId === user.id) extra.info.operatorName = completedLine.service.operator.name;
+        if (completedLine.service.operatorId === user.id && completedLine.service.operator) extra.info.operatorName = completedLine.service.operator.name;
       }
       if (decision.code === 'CONFLICT') await this.audit.log({ userId: user.id, action: 'SCAN_CONFLICT', entity: 'Vehicle', entityId: vehicle?.id, newData: { vin, lines: lines.map((l) => l.id) } });
       return this.reject(user, vin, decision.code, input, extra, lines[0]?.id);

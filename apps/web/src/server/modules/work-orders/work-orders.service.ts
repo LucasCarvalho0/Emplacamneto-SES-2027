@@ -168,7 +168,7 @@ export class WorkOrdersService {
       const byStatus: Record<string, number> = {};
       groups.filter((g) => g.workOrderId === o.id).forEach((g) => (byStatus[g.status] = g._count));
       const removed = byStatus.CANCELLED ?? 0;
-      return { id: o.id, code: o.code, sourceFileName: o.sourceFileName, serviceDate: o.serviceDate, status: o.status, importedAt: o.importedAt, importedBy: o.importedBy.name, closedAt: o.closedAt, closeReason: o.closeReason, byStatus, removed, total: Object.values(byStatus).reduce((a, b) => a + b, 0) - removed };
+      return { id: o.id, code: o.code, sourceFileName: o.sourceFileName, serviceDate: o.serviceDate, status: o.status, importedAt: o.importedAt, importedBy: o.importedBy?.name ?? 'Acesso excluído', closedAt: o.closedAt, closeReason: o.closeReason, byStatus, removed, total: Object.values(byStatus).reduce((a, b) => a + b, 0) - removed };
     });
   }
 

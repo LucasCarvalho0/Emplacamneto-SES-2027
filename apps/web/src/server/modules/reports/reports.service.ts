@@ -30,7 +30,7 @@ export class ReportsService {
       const completed = lines.filter((l) => l.status === 'COMPLETED');
       const execSeconds = completed.reduce((s, l) => s + (l.service?.durationSeconds ?? 0), 0);
       return {
-        operator: a.operator.name, registration: a.operator.registrationNumber, serviceDate: a.workOrder.serviceDate.toISOString().slice(0, 10), workOrder: a.workOrder.code, batchNumber: a.batchNumber,
+        operator: a.operator?.name ?? 'Acesso excluído', registration: a.operator?.registrationNumber ?? '', serviceDate: a.workOrder.serviceDate.toISOString().slice(0, 10), workOrder: a.workOrder.code, batchNumber: a.batchNumber,
         category: CATEGORY_LABEL[a.category], closeReason: a.closure?.closeReason ?? null, assigned: a.closure?.totalAssigned ?? lines.length, completed: a.closure?.totalCompleted ?? completed.length,
         pending: a.closure ? a.closure.totalAssigned - a.closure.totalCompleted : lines.filter((l) => !['COMPLETED', 'CANCELLED'].includes(l.status)).length, outOfSlot: lines.filter((l) => l.status === 'OUT_OF_SLOT').length,
         executionSeconds: execSeconds, perHour: execSeconds > 0 ? Number(((completed.length / execSeconds) * 3600).toFixed(1)) : null,

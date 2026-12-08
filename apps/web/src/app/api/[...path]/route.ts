@@ -203,6 +203,10 @@ async function dispatch(request: NextRequest) {
     requireRole(user, 'ADMIN');
     return json(await services.users.update(path[1], validate(updateUserSchema, await bodyJson(request)), user.id));
   }
+  if (path[0] === 'users' && path[1] && path.length === 2 && method === 'DELETE') {
+    requireRole(user, 'ADMIN');
+    return json(await services.users.remove(path[1], user.id));
+  }
 
   if (route === 'work-orders' && method === 'GET') {
     requireRole(user, 'ADMIN');
