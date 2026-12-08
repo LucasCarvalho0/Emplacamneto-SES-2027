@@ -68,7 +68,7 @@ export default function OperatorPage() {
           ? await api<ScanRes>('/operator/confirm-start', { method: 'POST', json: { workOrderVehicleId: p.id, operationId: p.operationId } })
           : await api<ScanRes>(`/operator/vehicles/${p.id}/complete`, { method: 'POST', json: { operationId: p.operationId } });
       setPending(null);
-      if (p.kind === 'start' && r.ok) { setResult(null); refresh(); setTimeout(() => scanRef.current?.focus(), 50); }
+      if (p.kind === 'start' && r.ok) { setResult(r); refresh(); }
       else { setResult(r); refresh(); }
     } catch (e) {
       const err = e as ApiError;
@@ -283,22 +283,18 @@ export default function OperatorPage() {
           )}
           {result.info && <p className="text-lg">{result.info.completedAt && `Em ${fmtDateTime(result.info.completedAt)}`}{result.info.operatorName && ` por ${result.info.operatorName}`}</p>}
           {result.code === 'CONFIRM_START' && result.vehicle && result.info?.operationId && (
-            <Button size="lg" className="h-20 w-full max-w-md bg-orange-500 text-xl font-black text-white hover:bg-orange-600 sm:text-2xl" disabled={busy} onClick={() => { const id = result.vehicle!.id; const operationId = result.info!.operationId!; call({ kind: 'start', id, operationId }); }}>{busy ? 'INICIANDO...' : 'CONFIRMAR'}</Button>
+            <Button size="lg" variant="success" className="h-20 w-full max-w-md text-xl font-black sm:text-2xl" disabled={busy} onClick={() => { const id = result.vehicle!.id; const operationId = result.info!.operationId!; call({ kind: 'start', id, operationId }); }}>{busy ? 'INICIANDO...' : 'CONFIRMAR'}</Button>
           )}
           {result.code === 'CONFIRM_FINISH' && result.vehicle && (
-            <Button size="lg" className="h-20 w-full max-w-md bg-orange-500 text-2xl font-black text-white hover:bg-orange-600" disabled={busy} onClick={() => { const id = result.vehicle!.id; setResult(null); call({ kind: 'complete', id, operationId: crypto.randomUUID() }); }}>{busy ? 'CONFIRMANDO...' : 'CONFIRMAR'}</Button>
+            <Button size="lg" variant="success" className="h-20 w-full max-w-md text-2xl font-black" disabled={busy} onClick={() => { const id = result.vehicle!.id; setResult(null); call({ kind: 'complete', id, operationId: crypto.randomUUID() }); }}>{busy ? 'CONFIRMANDO...' : 'CONFIRMAR'}</Button>
           )}
           <Button
             type="button"
             size="lg"
-            variant={result.code === 'CONFIRM_FINISH' || result.code === 'CONFIRM_START' ? 'danger' : 'default'}
+            variant={result.code === 'CONFIRM_FINISH' || result.code === 'CONFIRM_START' || result.code === 'STARTED' || result.code === 'FINISHED' || !result.ok ? 'danger' : 'success'}
             className={cn(
               'h-16 w-full max-w-md text-xl font-black shadow-lg sm:h-20 sm:text-2xl',
-              result.code === 'CONFIRM_FINISH' || result.code === 'CONFIRM_START'
-                ? 'border-2 border-white bg-red-600 text-white hover:bg-red-700'
-                : result.ok
-                  ? 'border-2 border-white bg-emerald-800 text-white hover:bg-emerald-900'
-                  : 'border-2 border-white bg-red-800 text-white hover:bg-red-900',
+              'border-2 border-white text-white',
             )}
             aria-label={result.code === 'CONFIRM_FINISH' || result.code === 'CONFIRM_START' ? 'Voltar para a leitura' : 'OK, voltar para a leitura'}
             onClick={dismiss}
