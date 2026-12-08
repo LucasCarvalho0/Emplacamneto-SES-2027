@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { api } from '@/lib/api';
-import { CATEGORY_LABEL } from '@sese/shared';
+import { CATEGORIES, CATEGORY_LABEL, type Category } from '@sese/shared';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -69,12 +69,12 @@ export default function WorkOrderDetail() {
         </div>
         <Card>
           <Table><thead><tr><Th>#</Th><Th>Chassi</Th><Th>Placa</Th><Th>Modelo / Cor</Th><Th>Cliente</Th><Th>Categoria</Th><Th>Vaga</Th><Th>Operador</Th><Th>Situação</Th><Th /></tr></thead>
-            <tbody>{(['RETIRA_CHAVE', 'NAO_RETIRA_CHAVE'] as const).flatMap((category) => {
+            <tbody>{CATEGORIES.filter((category) => wo.vehicles.some((vehicle: any) => vehicle.category === category)).flatMap((category) => {
               const vehicles = wo.vehicles.filter((vehicle: any) => vehicle.category === category);
               return [
                 <tr key={`category-${category}`}><Td colSpan={10} className="bg-muted font-bold">{CATEGORY_LABEL[category]} ({vehicles.length} veículos)</Td></tr>,
                 ...vehicles.map((v: any, i: number) => (
-              <tr key={v.id}><Td>{i + 1}</Td><Td className="font-mono text-xs">{v.vin}</Td><Td className="font-mono font-bold">{v.plate}</Td><Td>{v.model} · {v.color}</Td><Td>{v.client}</Td><Td>{CATEGORY_LABEL[v.category as 'RETIRA_CHAVE']}</Td>
+              <tr key={v.id}><Td>{i + 1}</Td><Td className="font-mono text-xs">{v.vin}</Td><Td className="font-mono font-bold">{v.plate}</Td><Td>{v.model} · {v.color}</Td><Td>{v.client}</Td><Td>{CATEGORY_LABEL[v.category as Category]}</Td>
                 <Td className="font-semibold">{edit && edit.id === v.id ? <Input className="h-8 w-24" value={edit.loc} onChange={(e) => setEdit({ ...edit, loc: e.target.value })} /> : v.location}</Td>
                 <Td>{v.operator ? `${v.operator.name} (${v.operator.registrationNumber})` : '—'}</Td><Td><StatusBadge status={v.status} /></Td>
                 <Td>{!['COMPLETED', 'CANCELLED'].includes(v.status) && (edit && edit.id === v.id ? (

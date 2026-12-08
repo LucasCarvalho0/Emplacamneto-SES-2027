@@ -7,12 +7,12 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Label } from '@/components/ui/input';
 import { Table, Td, Th } from '@/components/ui/table';
 import { ErrorNote, PageTitle } from '@/components/page-title';
-import { comparePlatesAlphabetically, compareYardLocations } from '@sese/shared';
+import { CATEGORIES, CATEGORY_LABEL, comparePlatesAlphabetically, compareYardLocations, type Category } from '@sese/shared';
 import { Check, ChevronDown, ChevronRight, MapPin } from 'lucide-react';
 
-type Cat = 'RETIRA_CHAVE' | 'NAO_RETIRA_CHAVE';
+type Cat = Category;
 type Selection = { operatorId: string; category: Cat; quantity: number; locations: string[] };
-const CAT_LABEL: Record<Cat, string> = { RETIRA_CHAVE: 'RETIRA CHAVE', NAO_RETIRA_CHAVE: 'NÃO RETIRA CHAVE' };
+const CAT_LABEL = CATEGORY_LABEL;
 const KEY = (operatorId: string, category: Cat) => `${operatorId}|${category}`;
 
 export default function DistributionPage() {
@@ -29,7 +29,7 @@ export default function DistributionPage() {
   const pending = (detail.data?.vehicles ?? []).filter((v: any) => v.status === 'PENDING');
   const allocationBySelection = new Map<string, { total: number; byLocation: Map<string, number> }>();
   const remainingBySelection = new Map<string, { total: number; byLocation: Map<string, number> }>();
-  for (const category of ['RETIRA_CHAVE', 'NAO_RETIRA_CHAVE'] as Cat[]) {
+  for (const category of CATEGORIES) {
     let available = pending.filter((vehicle: any) => vehicle.category === category).sort(comparePlatesAlphabetically);
     for (const operator of operators.data ?? []) {
       const key = KEY(operator.id, category);
@@ -81,6 +81,7 @@ export default function DistributionPage() {
     onSuccess: (r) => { setMsg(`${r.assigned} veículos distribuídos em novos lotes.`); setPlan(null); setSelected({}); void detail.refetch(); qc.invalidateQueries(); },
   });
   const open = (orders.data ?? []).filter((o) => o.status === 'OPEN');
+  const presentCategories = CATEGORIES.filter((category) => (detail.data?.vehicles ?? []).some((vehicle: any) => vehicle.category === category));
 
   return (
     <>
@@ -106,7 +107,7 @@ export default function DistributionPage() {
                     {allocationByOperator.has(operator.id) && <span className="rounded-full bg-emerald-100 px-3 py-1.5 text-sm font-bold text-emerald-800" aria-live="polite">{allocationByOperator.get(operator.id)?.total ?? 0} veículos selecionados</span>}
                   </div>
                   <div className="grid grid-cols-1 gap-4 p-4 sm:p-5">
-                    {(['RETIRA_CHAVE', 'NAO_RETIRA_CHAVE'] as Cat[]).map((category) => {
+                    {presentCategories.map((category) => {
                       const key = KEY(operator.id, category);
                       const selection = selected[key];
                       const remaining = remainingBySelection.get(key);

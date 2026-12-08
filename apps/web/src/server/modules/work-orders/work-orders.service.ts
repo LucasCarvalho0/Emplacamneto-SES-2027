@@ -33,6 +33,7 @@ export class WorkOrdersService {
       totalRecords: rows.length,
       retiraChave: count(rows, 'RETIRA_CHAVE'),
       naoRetiraChave: count(rows, 'NAO_RETIRA_CHAVE'),
+      tagSemPararQrCode: count(rows, 'TAG_SEM_PARAR_QR_CODE'),
       validRecords: valid.length,
       invalidRecords: invalid.length,
       duplicateRecords: new Set(issues.filter((i) => i.code === 'VIN_DUPLICATE' || i.code === 'PLATE_DUPLICATE').map((i) => `${i.sheet}:${i.rowNumber}`)).size,

@@ -69,11 +69,11 @@ export function validateImportRows(
     else byPlate.set(r.plate, [...(byPlate.get(r.plate) ?? []), r]);
     if (!r.location) add(r, 'LOCATION_MISSING', 'Vaga ausente');
 
-    const k = r.keyRemovalRaw.trim().toUpperCase();
+    const k = r.keyRemovalRaw.trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     if (k) {
       const wantsRemove = YES.has(k);
       const wantsNot = NO.has(k);
-      if ((r.category === 'NAO_RETIRA_CHAVE' && wantsRemove) || (r.category === 'RETIRA_CHAVE' && wantsNot))
+      if ((r.category === 'NAO_RETIRA_CHAVE' && wantsRemove) || (r.category === 'RETIRA_CHAVE' && wantsNot) || (r.category === 'TAG_SEM_PARAR_QR_CODE' && wantsNot))
         add(r, 'CATEGORY_INCONSISTENT', `Coluna "RETIRAR CHAVE" (${r.keyRemovalRaw}) contradiz a aba ${r.sheet}`);
     }
   }

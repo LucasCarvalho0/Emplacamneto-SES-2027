@@ -10,7 +10,7 @@ export class HistoryService {
     if (q.vin) and.push({ vehicle: { vin: { contains: normalizeVin(q.vin) } } });
     if (q.plate) and.push({ plate: { contains: normalizePlate(q.plate) } });
     if (q.workOrder) and.push({ workOrder: { code: { contains: q.workOrder.trim(), mode: 'insensitive' } } });
-    if (q.category === 'RETIRA_CHAVE' || q.category === 'NAO_RETIRA_CHAVE') and.push({ category: q.category });
+    if (q.category === 'RETIRA_CHAVE' || q.category === 'NAO_RETIRA_CHAVE' || q.category === 'TAG_SEM_PARAR_QR_CODE') and.push({ category: q.category });
     if (q.status) and.push({ status: q.status as any });
     if (q.operator) and.push({ OR: [{ service: { operator: { name: { contains: q.operator.trim(), mode: 'insensitive' } } } }, { assignments: { some: { status: 'ACTIVE', operatorAssignment: { operator: { name: { contains: q.operator.trim(), mode: 'insensitive' } } } } } }] });
     if (q.registration) and.push({ OR: [{ service: { operator: { registrationNumber: q.registration.trim() } } }, { assignments: { some: { status: 'ACTIVE', operatorAssignment: { operator: { registrationNumber: q.registration.trim() } } } } }] });

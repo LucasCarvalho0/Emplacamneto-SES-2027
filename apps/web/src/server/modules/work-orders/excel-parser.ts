@@ -25,6 +25,7 @@ export interface ParseResult { rows: ParsedRow[]; sheets: SheetReport[]; unknown
 
 export function detectCategory(sheetName: string): Category | null {
   const n = normHeader(sheetName);
+  if (n.includes('TAG') && (n.includes('SEMPARAR') || n.includes('QRCODE'))) return 'TAG_SEM_PARAR_QR_CODE';
   if (n.includes('NAORETIRA')) return 'NAO_RETIRA_CHAVE'; // checar ANTES: "NÃO RETIRA CHAVE" contém "RETIRA CHAVE"
   if (n.includes('RETIRACHAVE') || n === 'RETIRA') return 'RETIRA_CHAVE';
   return null;
@@ -46,7 +47,7 @@ export function parseWorkbook(buf: Buffer): ParseResult {
     const category = detectCategory(sheetName);
     const report: SheetReport = { sheet: sheetName, category, headerRow: null, rows: 0, emptyRows: 0 };
     sheets.push(report);
-    if (!category) { report.note = 'Aba não reconhecida (esperado: RETIRA CHAVE / NÃO RETIRA CHAVE). Ignorada.'; continue; }
+    if (!category) { report.note = 'Aba não reconhecida (esperado: RETIRA CHAVE / NÃO RETIRA CHAVE / TAG SEM PARAR + QR CODE). Ignorada.'; continue; }
 
     const grid = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[sheetName], { header: 1, raw: false, defval: '', blankrows: true });
     // Localiza a linha de cabeçalho nas primeiras 15 linhas: a que contém coluna de chassi.

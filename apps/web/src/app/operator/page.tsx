@@ -157,7 +157,7 @@ export default function OperatorPage() {
             {([['Total', s.total], ['Feitos', s.completed], ['Pendentes', s.pending], ['Fora', s.outOfSlot]] as const).map(([l, v]) => <div key={l} className="rounded-xl border border-blue-100 bg-gradient-to-b from-white to-blue-50/60 px-1 py-1 shadow-sm sm:p-2"><p className="text-[8px] font-bold uppercase tracking-wide text-slate-500 sm:text-[10px]">{l}</p><p className="text-base font-black leading-tight text-slate-900 sm:text-xl">{v}</p></div>)}
           </div>
           <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-blue-100 sm:mt-2 sm:h-3"><div className="h-full rounded-full bg-gradient-to-r from-blue-500 to-emerald-500 transition-all duration-500" style={{ width: `${s.percent}%` }} /></div>
-          <p className="text-right text-[10px] font-semibold leading-tight sm:text-xs">{s.percent}% concluído · {s.assignments.map((a: any) => CATEGORY_LABEL[a.category as 'RETIRA_CHAVE']).filter((v: string, i: number, arr: string[]) => arr.indexOf(v) === i).join(' / ')}</p>
+          <p className="text-right text-[10px] font-semibold leading-tight sm:text-xs">{s.percent}% concluído · {s.assignments.map((a: any) => CATEGORY_LABEL[a.category as keyof typeof CATEGORY_LABEL]).filter((v: string, i: number, arr: string[]) => arr.indexOf(v) === i).join(' / ')}</p>
         </>)}
         {s?.platePreparationComplete ? (
           <div className="mt-2 rounded-2xl border border-blue-100 bg-gradient-to-br from-white via-white to-blue-50/60 p-2 shadow-md shadow-blue-950/[0.04] sm:mt-3 sm:p-4">
@@ -195,7 +195,7 @@ export default function OperatorPage() {
                     <div className="mt-2 space-y-2 sm:mt-3 sm:space-y-3">
                       {order.assignments.map((a: any) => (
                         <div key={a.id}>
-                          <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold">{CATEGORY_LABEL[a.category as 'RETIRA_CHAVE']} · LOTE {a.batchNumber}</p><p className="text-xs font-bold">{a.plateFound} de {a.plateTotal} encontradas</p></div>
+                          <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold">{CATEGORY_LABEL[a.category as keyof typeof CATEGORY_LABEL]} · LOTE {a.batchNumber}</p><p className="text-xs font-bold">{a.plateFound} de {a.plateTotal} encontradas</p></div>
                           <div className="mt-1 h-2 overflow-hidden rounded bg-white"><div className="h-full bg-emerald-500 transition-all" style={{ width: `${a.plateTotal ? (a.plateFound / a.plateTotal) * 100 : 0}%` }} /></div>
                           {!!a.plateNotFound && <p className="mt-1 text-xs font-semibold text-red-700">{a.plateNotFound} placa(s) ainda n&atilde;o localizada(s).</p>}
                         </div>
@@ -206,7 +206,7 @@ export default function OperatorPage() {
                     <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200">
                       {plates.map((v, i) => (
                         <li key={v.id} className="flex flex-col gap-1.5 p-2 sm:flex-row sm:items-center sm:justify-between sm:gap-2 sm:p-3">
-                          <div className="min-w-0"><p className="text-[10px] text-muted-foreground sm:text-[11px]">#{i + 1} &middot; PLACA</p><p className="break-all text-2xl font-black leading-tight tracking-wider text-brand sm:text-3xl">{v.plate}</p><p className="break-all font-mono text-[11px] leading-tight text-muted-foreground sm:text-xs">{v.vin} &middot; Vaga {v.location}</p><p className="text-[10px] uppercase text-muted-foreground sm:text-[11px]">{CATEGORY_LABEL[v.category as 'RETIRA_CHAVE']}</p>{v.platePreparationStatus === 'NOT_FOUND' && <p className="mt-1 text-xs font-bold text-red-700">Ainda n&atilde;o localizada</p>}</div>
+                          <div className="min-w-0"><p className="text-[10px] text-muted-foreground sm:text-[11px]">#{i + 1} &middot; PLACA</p><p className="break-all text-2xl font-black leading-tight tracking-wider text-brand sm:text-3xl">{v.plate}</p><p className="break-all font-mono text-[11px] leading-tight text-muted-foreground sm:text-xs">{v.vin} &middot; Vaga {v.location}</p><p className="text-[10px] uppercase text-muted-foreground sm:text-[11px]">{CATEGORY_LABEL[v.category as keyof typeof CATEGORY_LABEL]}</p>{v.platePreparationStatus === 'NOT_FOUND' && <p className="mt-1 text-xs font-bold text-red-700">Ainda n&atilde;o localizada</p>}</div>
                           <div className="grid grid-cols-2 gap-1.5 sm:w-auto sm:gap-2">
                             <Button type="button" size="sm" disabled={plateCheck.isPending} onClick={() => plateCheck.mutate({ id: v.id, status: 'FOUND' })}>{v.platePreparationStatus === 'NOT_FOUND' ? 'ENCONTREI DEPOIS' : 'ENCONTREI A PLACA'}</Button>
                             {v.platePreparationStatus !== 'NOT_FOUND' && <Button type="button" size="sm" variant="outline" disabled={plateCheck.isPending} onClick={() => plateCheck.mutate({ id: v.id, status: 'NOT_FOUND' })}>NAO ENCONTREI</Button>}
@@ -217,7 +217,7 @@ export default function OperatorPage() {
                     {plates.length === 0 && order.assignments.some((a: any) => a.plateRemaining > 0) && <p className="py-4 text-center text-sm text-muted-foreground">Nenhuma placa pendente neste filtro.</p>}
                     {order.assignments.map((a: any) => (
                       <Button key={a.id} type="button" size="sm" variant="success" className="h-auto min-h-9 w-full whitespace-normal px-2 py-2 text-xs leading-tight sm:text-sm" disabled={a.plateRemaining > 0 || closePlatePreparation.isPending} onClick={() => closePlatePreparation.mutate({ assignmentId: a.id })}>
-                        {closePlatePreparation.isPending ? 'CONFIRMANDO...' : `CONCLUIR SEPARAÇÃO · LOTE ${a.batchNumber} · ${CATEGORY_LABEL[a.category as 'RETIRA_CHAVE']}`}
+                        {closePlatePreparation.isPending ? 'CONFIRMANDO...' : `CONCLUIR SEPARAÇÃO · LOTE ${a.batchNumber} · ${CATEGORY_LABEL[a.category as keyof typeof CATEGORY_LABEL]}`}
                       </Button>
                     ))}
                     <ErrorNote error={plateCheck.error ?? closePlatePreparation.error} />
@@ -227,7 +227,7 @@ export default function OperatorPage() {
             })}
             {platePreparationAssignments.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">Carregando as placas das suas ordens…</p>}
             {(s?.assignments ?? []).filter((a: any) => a.status === 'ACTIVE' && a.serviceStarted).map((a: any) => (
-              <Button key={`close-prep-${a.id}`} type="button" size="sm" variant="outline" className="h-auto min-h-9 w-full whitespace-normal border-red-300 px-2 py-2 text-xs leading-tight text-red-700 sm:text-sm" onClick={() => requestCloseService(a)}>ENCERRAR LOTE {a.batchNumber} — {CATEGORY_LABEL[a.category as 'RETIRA_CHAVE']}</Button>
+              <Button key={`close-prep-${a.id}`} type="button" size="sm" variant="outline" className="h-auto min-h-9 w-full whitespace-normal border-red-300 px-2 py-2 text-xs leading-tight text-red-700 sm:text-sm" onClick={() => requestCloseService(a)}>ENCERRAR LOTE {a.batchNumber} — {CATEGORY_LABEL[a.category as keyof typeof CATEGORY_LABEL]}</Button>
             ))}
           </div>
         ) : !s && summary.isLoading ? (
@@ -250,7 +250,7 @@ export default function OperatorPage() {
                         </div>
                         <p className="mt-1 break-all font-mono text-xs font-semibold sm:text-sm">{v.vin}</p>
                         <p className="break-words text-sm">{v.model} &middot; {v.color} &middot; {v.client}</p>
-                        <p className="text-[10px] uppercase text-muted-foreground sm:text-[11px]">{CATEGORY_LABEL[v.category as 'RETIRA_CHAVE']}</p>
+                        <p className="text-[10px] uppercase text-muted-foreground sm:text-[11px]">{CATEGORY_LABEL[v.category as keyof typeof CATEGORY_LABEL]}</p>
                         {v.status === 'ASSIGNED' && <Button variant="outline" size="lg" className="mt-2 w-full border-orange-500 text-orange-700 hover:bg-orange-50" onClick={() => setOos({ v, note: '', operationId: crypto.randomUUID() })}><MapPinOff className="h-5 w-5" /> INFORMAR FORA DE VAGA</Button>}
                       </li>
                     ))}
@@ -260,7 +260,7 @@ export default function OperatorPage() {
               {vehicles.data?.length === 0 && !vehicles.isError && <p className="py-8 text-center text-muted-foreground">Nenhum ve&iacute;culo atribu&iacute;do a voc&ecirc;.</p>}
             </div>
             {s.assignments.filter((a: any) => a.status === 'ACTIVE' && a.serviceStarted).map((a: any) => (
-              <Button key={a.id} size="sm" variant="success" className="mt-4 h-auto min-h-9 w-full whitespace-normal px-2 py-2 text-xs leading-tight sm:text-sm" onClick={() => requestCloseService(a)}>ENCERRAR LOTE {a.batchNumber} — {CATEGORY_LABEL[a.category as 'RETIRA_CHAVE']}</Button>
+              <Button key={a.id} size="sm" variant="success" className="mt-4 h-auto min-h-9 w-full whitespace-normal px-2 py-2 text-xs leading-tight sm:text-sm" onClick={() => requestCloseService(a)}>ENCERRAR LOTE {a.batchNumber} — {CATEGORY_LABEL[a.category as keyof typeof CATEGORY_LABEL]}</Button>
             ))}
           </>
         )}
@@ -278,7 +278,7 @@ export default function OperatorPage() {
               <p className="mt-2 font-mono text-sm">{result.vehicle.vin}</p>
               <p className="text-lg font-semibold">{result.vehicle.model} · {result.vehicle.color}</p>
               <p className="mt-1 text-sm"><span className="opacity-80">CLIENTE</span> · {result.vehicle.client}</p>
-              <p className="text-xs uppercase opacity-80">{CATEGORY_LABEL[result.vehicle.category as 'RETIRA_CHAVE']}</p>
+              <p className="text-xs uppercase opacity-80">{CATEGORY_LABEL[result.vehicle.category as keyof typeof CATEGORY_LABEL]}</p>
             </div>
           )}
           {result.info && <p className="text-lg">{result.info.completedAt && `Em ${fmtDateTime(result.info.completedAt)}`}{result.info.operatorName && ` por ${result.info.operatorName}`}</p>}
@@ -332,7 +332,7 @@ export default function OperatorPage() {
         <div className="fixed inset-0 z-50 flex animate-fade items-center justify-center bg-slate-950/55 p-3 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="close-batch-title">
           <div className="max-h-[90dvh] w-full max-w-md animate-rise space-y-3 overflow-y-auto rounded-2xl border border-white/70 bg-white p-5 shadow-2xl shadow-slate-950/25">
             <h2 id="close-batch-title" className="text-xl font-black text-brand">Encerrar lote {closeRequest.assignment.batchNumber}?</h2>
-            <p className="text-sm">OS {closeRequest.assignment.code} · {CATEGORY_LABEL[closeRequest.assignment.category as 'RETIRA_CHAVE']}</p>
+            <p className="text-sm">OS {closeRequest.assignment.code} · {CATEGORY_LABEL[closeRequest.assignment.category as keyof typeof CATEGORY_LABEL]}</p>
             {closeRequest.step === 'confirm' && <>
               {closeRequest.assignment.servicePending > 0 ? <>
                 <p className="rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900">Existem {closeRequest.assignment.servicePending} veículo(s) pendente(s). Ao continuar, os veículos ainda não iniciados voltam para a fila da OS.</p>

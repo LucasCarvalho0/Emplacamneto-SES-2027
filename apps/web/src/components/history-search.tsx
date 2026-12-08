@@ -31,7 +31,7 @@ export function HistorySearch({ compact = false }: { compact?: boolean }) {
         <div><Label>Matrícula</Label><Input value={f.registration} onChange={set('registration')} /></div>
         {!compact && (<>
           <div><Label>OS</Label><Input value={f.workOrder} onChange={set('workOrder')} placeholder="OS-20260301-001" /></div>
-          <div><Label>Categoria</Label><select className="h-10 w-full rounded-md border px-3 text-sm" value={f.category} onChange={set('category')}><option value="">Todas</option><option value="RETIRA_CHAVE">RETIRA CHAVE</option><option value="NAO_RETIRA_CHAVE">NÃO RETIRA CHAVE</option></select></div>
+          <div><Label>Categoria</Label><select className="h-10 w-full rounded-md border px-3 text-sm" value={f.category} onChange={set('category')}><option value="">Todas</option><option value="RETIRA_CHAVE">RETIRA CHAVE</option><option value="NAO_RETIRA_CHAVE">NÃO RETIRA CHAVE</option><option value="TAG_SEM_PARAR_QR_CODE">TAG SEM PARAR + QR CODE (RETIRA CHAVE)</option></select></div>
           <div><Label>Data inicial</Label><Input type="date" value={f.from} onChange={set('from')} /></div>
           <div><Label>Data final</Label><Input type="date" value={f.to} onChange={set('to')} /></div>
         </>)}
@@ -46,7 +46,7 @@ export function HistorySearch({ compact = false }: { compact?: boolean }) {
             <Card key={r.id} className="p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div><p className="font-mono text-sm font-bold">{r.vin}</p><p className="text-lg font-black tracking-widest text-brand">{r.plate}</p></div>
-                <div className="text-right"><StatusBadge status={r.status} /><p className="mt-1 text-xs text-muted-foreground">{r.workOrder} · {fmtDate(r.serviceDate)} · {CATEGORY_LABEL[r.category as 'RETIRA_CHAVE']}</p></div>
+                <div className="text-right"><StatusBadge status={r.status} /><p className="mt-1 text-xs text-muted-foreground">{r.workOrder} · {fmtDate(r.serviceDate)} · {CATEGORY_LABEL[r.category as keyof typeof CATEGORY_LABEL]}</p></div>
               </div>
               <dl className="mt-3 grid gap-x-6 gap-y-1 text-sm md:grid-cols-3">
                 <div><dt className="inline text-muted-foreground">Modelo/Cor: </dt><dd className="inline">{r.model} · {r.color}</dd></div>

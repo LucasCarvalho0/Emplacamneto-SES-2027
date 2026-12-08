@@ -20,6 +20,7 @@ enum WorkShift {
 enum Category {
   RETIRA_CHAVE
   NAO_RETIRA_CHAVE
+  TAG_SEM_PARAR_QR_CODE
 }
 
 enum WorkOrderStatus {

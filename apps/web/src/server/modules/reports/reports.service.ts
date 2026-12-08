@@ -15,7 +15,7 @@ export class ReportsService {
     const where: Prisma.OperatorAssignmentWhereInput = {
       ...(q.operatorId ? { operatorId: q.operatorId } : {}),
       ...(q.registration ? { operator: { registrationNumber: q.registration } } : {}),
-      ...(q.category === 'RETIRA_CHAVE' || q.category === 'NAO_RETIRA_CHAVE' ? { category: q.category } : {}),
+      ...(q.category === 'RETIRA_CHAVE' || q.category === 'NAO_RETIRA_CHAVE' || q.category === 'TAG_SEM_PARAR_QR_CODE' ? { category: q.category } : {}),
       workOrder: { ...(q.workOrderId ? { id: q.workOrderId } : {}), ...dateRange(q) },
     };
     const list = await this.prisma.operatorAssignment.findMany({
@@ -43,7 +43,7 @@ export class ReportsService {
     const lineWhere: Prisma.WorkOrderVehicleWhereInput = {
       status: { not: 'CANCELLED' },
       workOrder: { ...(q.workOrderId ? { id: q.workOrderId } : {}), ...dateRange(q) },
-      ...(q.category === 'RETIRA_CHAVE' || q.category === 'NAO_RETIRA_CHAVE' ? { category: q.category } : {}),
+      ...(q.category === 'RETIRA_CHAVE' || q.category === 'NAO_RETIRA_CHAVE' || q.category === 'TAG_SEM_PARAR_QR_CODE' ? { category: q.category } : {}),
     };
     const [byStatus, byCategory, byDay] = await Promise.all([
       this.prisma.workOrderVehicle.groupBy({ by: ['status'], where: lineWhere, _count: true }),
@@ -64,7 +64,7 @@ export class ReportsService {
     operators.forEach((o) => { const x = byOp.get(o.operator) ?? { operator: o.operator, registration: o.registration, assigned: 0, completed: 0 }; x.assigned += o.assigned; x.completed += o.completed; byOp.set(o.operator, x); });
     return {
       total, completed: st('COMPLETED'), pending: st('PENDING') + st('ASSIGNED') + st('IN_PROGRESS'), outOfSlot: st('OUT_OF_SLOT'),
-      byCategory: ['RETIRA_CHAVE', 'NAO_RETIRA_CHAVE'].map((c) => ({ category: CATEGORY_LABEL[c as 'RETIRA_CHAVE'], total: byCategory.filter((x) => x.category === c).reduce((a, b) => a + b._count, 0), completed: byCategory.find((x) => x.category === c && x.status === 'COMPLETED')?._count ?? 0 })),
+      byCategory: ['RETIRA_CHAVE', 'NAO_RETIRA_CHAVE', 'TAG_SEM_PARAR_QR_CODE'].map((c) => ({ category: CATEGORY_LABEL[c as keyof typeof CATEGORY_LABEL], total: byCategory.filter((x) => x.category === c).reduce((a, b) => a + b._count, 0), completed: byCategory.find((x) => x.category === c && x.status === 'COMPLETED')?._count ?? 0 })).filter((category) => category.total > 0),
       byOperator: [...byOp.values()],
       byPeriod: [...days.entries()].sort().map(([date, v]) => ({ date, ...v })),
     };

@@ -14,7 +14,7 @@ import { ErrorNote, PageTitle } from '@/components/page-title';
 
 interface Preview {
   batchId: string; fileName: string; alreadyImportedAs: string | null; issuesTotal: number;
-  stats: { totalRecords: number; retiraChave: number; naoRetiraChave: number; validRecords: number; invalidRecords: number; duplicateRecords: number };
+  stats: { totalRecords: number; retiraChave: number; naoRetiraChave: number; tagSemPararQrCode: number; validRecords: number; invalidRecords: number; duplicateRecords: number };
   sheets: { sheet: string; category: string | null; headerRow: number | null; rows: number; emptyRows: number; note?: string }[];
   unknownHeaders: { sheet: string; header: string }[];
   issues: { sheet: string; rowNumber: number; code: string; message: string; severity: string }[];
@@ -58,7 +58,7 @@ export default function WorkOrdersPage() {
             </div>
             <Button disabled={!file || up.isPending} onClick={() => up.mutate()}><Upload className="h-4 w-4" /> {up.isPending ? 'Lendo…' : 'Ler e validar'}</Button>
           </div>
-          <p className="text-xs text-muted-foreground">Use abas chamadas RETIRA CHAVE e NAO RETIRA CHAVE. A previa bloqueia chassis e placas duplicados ou dados inconsistentes antes de gravar a OS.</p>
+          <p className="text-xs text-muted-foreground">Use as abas RETIRA CHAVE, NAO RETIRA CHAVE e, quando houver, TAG SEM PARAR + QR CODE (retira chave). A prévia bloqueia chassis e placas duplicados ou dados inconsistentes antes de gravar a OS.</p>
           <ErrorNote error={up.error} />
         </CardContent>
       </Card>
@@ -68,8 +68,8 @@ export default function WorkOrdersPage() {
           <CardHeader>2. Pré-visualização — {preview.fileName}</CardHeader>
           <CardContent className="space-y-4">
             {preview.alreadyImportedAs && <p className="rounded bg-amber-50 p-2 text-sm font-medium text-amber-800">Atenção: este mesmo arquivo já foi importado na OS {preview.alreadyImportedAs}.</p>}
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
-              {([['Total', preview.stats.totalRecords], ['RETIRA CHAVE', preview.stats.retiraChave], ['NÃO RETIRA CHAVE', preview.stats.naoRetiraChave], ['Válidos', preview.stats.validRecords], ['Com erro', preview.stats.invalidRecords], ['Duplicados', preview.stats.duplicateRecords]] as const).map(([l, v]) => (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+              {([['Total', preview.stats.totalRecords], ['RETIRA CHAVE', preview.stats.retiraChave], ['NÃO RETIRA CHAVE', preview.stats.naoRetiraChave], ...(preview.stats.tagSemPararQrCode > 0 ? [['TAG SEM PARAR + QR CODE · RETIRA CHAVE', preview.stats.tagSemPararQrCode] as const] : []), ['Válidos', preview.stats.validRecords], ['Com erro', preview.stats.invalidRecords], ['Duplicados', preview.stats.duplicateRecords]] as const).map(([l, v]) => (
                 <div key={l} className="rounded-md border p-3"><p className="text-[11px] font-semibold uppercase text-muted-foreground">{l}</p><p className="text-2xl font-black text-brand">{v}</p></div>
               ))}
             </div>

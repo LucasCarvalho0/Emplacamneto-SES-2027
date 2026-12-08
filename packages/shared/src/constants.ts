@@ -1,10 +1,11 @@
 export const ROLES = ['ADMIN', 'OPERATOR'] as const;
 export type Role = (typeof ROLES)[number];
 
-export const CATEGORIES = ['RETIRA_CHAVE', 'NAO_RETIRA_CHAVE'] as const;
+export const CATEGORIES = ['RETIRA_CHAVE', 'NAO_RETIRA_CHAVE', 'TAG_SEM_PARAR_QR_CODE'] as const;
 export type Category = (typeof CATEGORIES)[number];
 export const CATEGORY_LABEL: Record<Category, string> = {
   RETIRA_CHAVE: 'RETIRA CHAVE',
+  TAG_SEM_PARAR_QR_CODE: 'TAG SEM PARAR + QR CODE (RETIRA CHAVE)',
   NAO_RETIRA_CHAVE: 'NÃO RETIRA CHAVE',
 };
 
