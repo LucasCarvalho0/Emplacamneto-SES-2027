@@ -30,7 +30,7 @@ export default function DistributionPage() {
   const allocationBySelection = new Map<string, { total: number; byLocation: Map<string, number> }>();
   const remainingBySelection = new Map<string, { total: number; byLocation: Map<string, number> }>();
   for (const category of CATEGORIES) {
-    let available = pending.filter((vehicle: any) => vehicle.category === category).sort(comparePlatesAlphabetically);
+    let available = pending.filter((vehicle: any) => vehicle.category === category).sort((a: any, b: any) => compareYardLocations(a.location, b.location) || comparePlatesAlphabetically(a, b));
     for (const operator of operators.data ?? []) {
       const key = KEY(operator.id, category);
       const remainingByLocation = new Map<string, number>();
@@ -39,11 +39,16 @@ export default function DistributionPage() {
       const storedSelection = selected[key];
       if (!storedSelection) continue;
       const selectedLocations = storedSelection.locations.filter((location) => remainingByLocation.has(location));
-      if (!selectedLocations.length) continue;
-      const selection = { ...storedSelection, locations: selectedLocations, quantity: selectedLocations.reduce((total, location) => total + (remainingByLocation.get(location) ?? 0), 0) };
+      const usesLocations = selectedLocations.length > 0;
+      const selection = usesLocations
+        ? { ...storedSelection, locations: selectedLocations, quantity: selectedLocations.reduce((total, location) => total + (remainingByLocation.get(location) ?? 0), 0) }
+        : { ...storedSelection, locations: [], quantity: Math.min(storedSelection.quantity, available.length) };
+      if (selection.quantity < 1) continue;
       selections.push(selection);
       const allowedLocations = new Set(selection.locations.map((location) => location.trim().toUpperCase()));
-      const eligible = available.filter((vehicle: any) => allowedLocations.has(String(vehicle.location).trim().toUpperCase()));
+      const eligible = usesLocations
+        ? available.filter((vehicle: any) => allowedLocations.has(String(vehicle.location).trim().toUpperCase()))
+        : available.slice(0, selection.quantity);
       const picked = eligible;
       const byLocation = new Map<string, number>();
       for (const vehicle of picked) byLocation.set(String(vehicle.location), (byLocation.get(String(vehicle.location)) ?? 0) + 1);
@@ -75,6 +80,33 @@ export default function DistributionPage() {
       return next;
     });
   };
+  const setQuantity = (operatorId: string, category: Cat, quantity: number) => {
+    setPlan(null);
+    const key = KEY(operatorId, category);
+    setSelected((current) => {
+      const next = { ...current };
+      if (!Number.isFinite(quantity) || quantity <= 0) delete next[key];
+      else next[key] = { operatorId, category, quantity: Math.floor(quantity), locations: [] };
+      return next;
+    });
+  };
+  const divideCategoryEvenly = (category: Cat) => {
+    const activeOperators = operators.data ?? [];
+    const total = pending.filter((vehicle: any) => vehicle.category === category).length;
+    if (!activeOperators.length || !total) return;
+    setPlan(null);
+    setSelected((current) => {
+      const next = { ...current };
+      for (const key of Object.keys(next)) if (key.endsWith(`|${category}`)) delete next[key];
+      const each = Math.floor(total / activeOperators.length);
+      const remainder = total % activeOperators.length;
+      activeOperators.forEach((operator: any, index: number) => {
+        const quantity = each + (index < remainder ? 1 : 0);
+        if (quantity > 0) next[KEY(operator.id, category)] = { operatorId: operator.id, category, quantity, locations: [] };
+      });
+      return next;
+    });
+  };
   const preview = useMutation({ mutationFn: () => api('/assignments/preview', { method: 'POST', json: { workOrderId: woId, selections } }), onSuccess: (p) => { setPlan(p); setMsg(null); } });
   const confirm = useMutation({
     mutationFn: () => api<any>('/assignments/confirm', { method: 'POST', json: { workOrderId: woId, selections } }),
@@ -85,7 +117,7 @@ export default function DistributionPage() {
 
   return (
     <>
-      <PageTitle title="Distribuição de Veículos" subtitle="Escolha o operador, abra uma categoria e inclua vagas completas. Todos os veículos da vaga selecionada ficam com esse operador." />
+      <PageTitle title="Distribuição de Veículos" subtitle="Divida as quantidades entre operadores em poucos cliques ou escolha vagas específicas para cada um." />
       {msg && <p className="mb-4 rounded-md bg-emerald-50 p-3 text-sm font-medium text-emerald-800">{msg}</p>}
       <div className="grid grid-cols-1 gap-6">
         <Card>
@@ -99,7 +131,14 @@ export default function DistributionPage() {
             {detail.isLoading && woId && <p className="text-sm text-muted-foreground">Carregando vagas pendentes…</p>}
             {!woId && <p className="rounded-md bg-muted p-4 text-sm text-muted-foreground">Selecione uma ordem de serviço para carregar os operadores e as vagas disponíveis.</p>}
             {woId && <div className="space-y-3">
-              <p className="text-sm text-muted-foreground">Configure os operadores na ordem exibida. O saldo de cada vaga é atualizado para o próximo operador.</p>
+              <p className="text-sm text-muted-foreground">A divisão automática reparte os veículos pendentes de cada categoria entre todos os operadores ativos. Você também pode ajustar as quantidades ou selecionar vagas manualmente.</p>
+              {presentCategories.length > 0 && <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{presentCategories.map((category) => {
+                const count = pending.filter((vehicle: any) => vehicle.category === category).length;
+                return <Button key={`divide-${category}`} type="button" variant="outline" className="h-auto min-h-12 justify-between whitespace-normal px-3 py-2 text-left" disabled={!count || !(operators.data ?? []).length} onClick={() => divideCategoryEvenly(category)}>
+                  <span><span className="block font-bold">Dividir igualmente · {CAT_LABEL[category]}</span><span className="block text-xs font-normal text-muted-foreground">{count} pendentes entre {(operators.data ?? []).length} operadores ativos</span></span>
+                  <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-1 text-xs font-bold text-emerald-800">{count}</span>
+                </Button>;
+              })}</div>}
               {(operators.data ?? []).map((operator) => (
                 <section key={operator.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-slate-50 px-4 py-4 sm:px-5">
@@ -124,10 +163,14 @@ export default function DistributionPage() {
                             <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${hasAssignedSlots ? 'bg-brand text-white' : 'bg-slate-100 text-slate-600'}`}>{hasAssignedSlots ? <Check className="h-5 w-5" /> : <MapPin className="h-5 w-5" />}</span>
                             <span><span className="block text-base font-bold">{CAT_LABEL[category]}</span><span className="mt-0.5 block text-sm font-normal text-muted-foreground">{count} veículos disponíveis{hasAssignedSlots ? ` · ${selectedSlotCount} vagas incluídas (${selectedTotal} veículos)` : ''}</span></span>
                           </span>
-                          <span className="flex shrink-0 items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm font-semibold text-slate-700">{isExpanded ? 'Fechar' : 'Escolher vagas'}{isExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}</span>
+                          <span className="flex shrink-0 items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm font-semibold text-slate-700">{isExpanded ? 'Fechar' : 'Configurar'}{isExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}</span>
                         </button>
                         {isExpanded && <div className="border-t bg-slate-50/70 p-4 sm:p-5">
-                          <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><h4 className="font-semibold text-slate-900">Vagas disponíveis</h4><p className="text-sm text-muted-foreground">Clique em uma vaga para incluir todos os veículos dela.</p></div>{selection && <span className="rounded-full bg-blue-100 px-3 py-1 text-sm font-semibold text-blue-800">Selecionados: {selection.quantity} veículos</span>}</div>
+                          <div className="mb-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem] sm:items-end">
+                            <div><label htmlFor={`quantity-${key}`} className="text-sm font-semibold text-slate-900">Quantidade para este operador</label><p className="mt-1 text-xs text-muted-foreground">Até {count} veículo(s) ainda disponíveis nesta categoria.</p></div>
+                            <input id={`quantity-${key}`} type="number" min={0} max={count} inputMode="numeric" value={selection?.locations.length ? 0 : selection?.quantity ?? 0} onChange={(event) => setQuantity(operator.id, category, Number(event.target.value))} className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base font-semibold outline-none focus:ring-2 focus:ring-brand" />
+                          </div>
+                          <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><h4 className="font-semibold text-slate-900">Ou escolha por vaga</h4><p className="text-sm text-muted-foreground">Selecione uma vaga para atribuir todos os veículos pendentes dela.</p></div>{selection && <span className="rounded-full bg-blue-100 px-3 py-1 text-sm font-semibold text-blue-800">Selecionados: {selectedTotal} veículo(s)</span>}</div>
                           <div className="grid max-h-[28rem] grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 xl:grid-cols-3">
                             {locations.map((location) => {
                               const amount = remaining?.byLocation.get(location) ?? 0;
@@ -147,7 +190,7 @@ export default function DistributionPage() {
                 </section>
               ))}
             </div>}
-            <Button disabled={!woId || !selections.some((selection) => selection.locations.length > 0) || preview.isPending || detail.isLoading} onClick={() => preview.mutate()}>Pré-visualizar lotes</Button>
+            <Button disabled={!woId || selections.length === 0 || preview.isPending || detail.isLoading} onClick={() => preview.mutate()}>Pré-visualizar lotes</Button>
             <ErrorNote error={preview.error} />
           </CardContent>
         </Card>
