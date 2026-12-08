@@ -216,13 +216,13 @@ export default function OperatorsPage() {
       )}
       {hist && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/70 p-3 backdrop-blur-sm sm:p-6" role="dialog" aria-modal="true" aria-labelledby="operator-history-title">
-          <section className="flex max-h-[94dvh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-slate-50 shadow-2xl ring-1 ring-white/20">
-            <header className="relative overflow-hidden bg-gradient-to-r from-slate-950 via-blue-950 to-brand px-4 py-4 text-white sm:px-7 sm:py-5">
-              <div className="absolute -right-4 -top-16 h-48 w-48 rounded-full border-[26px] border-white/5" />
-              <div className="relative flex items-start justify-between gap-4">
+          <section className="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-6xl min-h-0 flex-col overflow-hidden rounded-2xl bg-slate-50 shadow-2xl ring-1 ring-white/20">
+            <header className="relative shrink-0 overflow-hidden bg-gradient-to-r from-slate-950 via-blue-950 to-brand px-4 py-5 text-white sm:px-7 sm:py-6">
+              <div aria-hidden="true" className="pointer-events-none absolute -right-4 -top-16 z-0 h-48 w-48 rounded-full border-[26px] border-white/5" />
+              <div className="relative z-10 flex items-start justify-between gap-3 sm:gap-4">
                 <div className="flex min-w-0 flex-1 items-start gap-3">
                   <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10"><History className="h-5 w-5 text-cyan-200" /></div>
-                  <div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-200">Registro do colaborador</p><h2 id="operator-history-title" className="mt-1 text-xl font-black leading-tight sm:text-2xl">Hist&oacute;rico</h2><p className="mt-1 break-words text-2xl font-black leading-tight sm:text-3xl">{hist.u.name}</p><p className="mt-2 break-words text-xs leading-relaxed text-blue-100/80 sm:text-sm">Matr&iacute;cula {hist.u.registrationNumber ?? 'n\u00e3o informada'} &middot; atividades e encerramentos registrados</p></div>
+                  <div className="min-w-0 flex-1 pb-1"><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-cyan-200 sm:tracking-[0.2em]">Registro do colaborador</p><h2 id="operator-history-title" className="mt-1 text-lg font-black leading-tight sm:text-2xl">Hist&oacute;rico</h2><p className="mt-2 break-words text-2xl font-black leading-[1.15] sm:mt-1 sm:text-3xl">{hist.u.name}</p><p className="mt-2 break-words text-xs leading-relaxed text-blue-100/80 sm:text-sm">Matr&iacute;cula {hist.u.registrationNumber ?? 'n\u00e3o informada'} &middot; atividades e encerramentos registrados</p></div>
                 </div>
                 <Button type="button" variant="outline" size="icon" aria-label="Fechar histórico" className="shrink-0 border-white/30 bg-white/10 text-white hover:bg-white/20" onClick={() => setHist(null)}><X className="h-5 w-5" /></Button>
               </div>
