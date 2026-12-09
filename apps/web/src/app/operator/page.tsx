@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, LogOut, MapPinOff, RefreshCw, ScanLine, Search } from 'lucide-react';
 import { CATEGORY_LABEL, comparePlatesAlphabetically, compareYardLocations, normalizeVin } from '@sese/shared';
 import { api, ApiError } from '@/lib/api';
-import { cn, fmtDate, fmtDateTime } from '@/lib/utils';
+import { cn, fmtDate, fmtDateTime, formatWorkOrderLabel } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { StatusBadge } from '@/components/ui/badge';
@@ -214,7 +214,7 @@ export default function OperatorPage() {
               return (
                 <section key={order.workOrderId} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm shadow-slate-900/[0.04] transition-shadow hover:shadow-md">
                   <div className="border-b border-blue-100 bg-gradient-to-r from-blue-50 to-slate-50 p-3">
-                    <h3 className="font-bold text-brand">OS {order.code}</h3>
+                    <h3 className="font-bold text-brand">{formatWorkOrderLabel(order.code)}</h3>
                     <div className="mt-2 space-y-2 sm:mt-3 sm:space-y-3">
                       {order.assignments.map((a: any) => (
                         <div key={a.id}>
@@ -275,7 +275,7 @@ export default function OperatorPage() {
             <div className="mt-3 space-y-5">
               {[...vehiclesByWorkOrder.values()].map((group) => (
                 <section key={group.code} className="space-y-2">
-                  <h2 className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-black text-brand">OS {group.code} &middot; vagas em ordem alfab&eacute;tica pelo c&oacute;digo completo</h2>
+                  <h2 className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-black text-brand">{formatWorkOrderLabel(group.code)} &middot; vagas em ordem alfab&eacute;tica pelo c&oacute;digo completo</h2>
                   <ul className="space-y-2 sm:space-y-3">
                     {group.vehicles.map((v, i) => (
                       <li key={v.id} className={cn('rounded-2xl border p-3 shadow-sm transition-shadow hover:shadow-md sm:p-4', v.status === 'COMPLETED' ? 'border-emerald-200 bg-emerald-50/50' : v.status === 'IN_PROGRESS' ? 'border-amber-300 bg-amber-50' : v.status === 'OUT_OF_SLOT' ? 'border-orange-300 bg-orange-50' : v.resolvedOutOfSlot ? 'border-violet-300 bg-violet-50' : 'border-slate-200 bg-white')}>
@@ -370,7 +370,7 @@ export default function OperatorPage() {
         <div className="fixed inset-0 z-50 flex animate-fade items-center justify-center bg-slate-950/55 p-3 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="close-batch-title">
           <div className="max-h-[90dvh] w-full max-w-md animate-rise space-y-3 overflow-y-auto rounded-2xl border border-white/70 bg-white p-5 shadow-2xl shadow-slate-950/25">
             <h2 id="close-batch-title" className="text-xl font-black text-brand">Encerrar lote {closeRequest.assignment.batchNumber}?</h2>
-            <p className="text-sm">OS {closeRequest.assignment.code} · {CATEGORY_LABEL[closeRequest.assignment.category as keyof typeof CATEGORY_LABEL]}</p>
+            <p className="text-sm">{formatWorkOrderLabel(closeRequest.assignment.code)} · {CATEGORY_LABEL[closeRequest.assignment.category as keyof typeof CATEGORY_LABEL]}</p>
             {closeRequest.step === 'confirm' && <>
               {closeRequest.assignment.servicePending > 0 ? <>
                 <p className="rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900">Existem {closeRequest.assignment.servicePending} veículo(s) pendente(s). Ao continuar, os veículos ainda não iniciados voltam para a fila da OS.</p>

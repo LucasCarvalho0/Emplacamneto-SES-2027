@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, Upload } from 'lucide-react';
 import { api } from '@/lib/api';
-import { fmtDate, fmtDateTime } from '@/lib/utils';
+import { fmtDate, fmtDateTime, formatWorkOrderLabel } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Input, Label } from '@/components/ui/input';
@@ -35,7 +35,7 @@ export default function WorkOrdersPage() {
   });
   const confirm = useMutation({
     mutationFn: () => api<{ code: string; imported: number; skipped: number }>(`/work-orders/import/${preview!.batchId}/confirm`, { method: 'POST', json: { serviceDate: date, importValidOnly: validOnly } }),
-    onSuccess: (r) => { setDone(`OS ${r.code} importada: ${r.imported} veículos (${r.skipped} ignorados).`); setPreview(null); setFile(null); qc.invalidateQueries({ queryKey: ['work-orders'] }); },
+    onSuccess: (r) => { setDone(`${formatWorkOrderLabel(r.code)} importada: ${r.imported} veículos (${r.skipped} ignorados).`); setPreview(null); setFile(null); qc.invalidateQueries({ queryKey: ['work-orders'] }); },
   });
   const discard = useMutation({ mutationFn: () => api(`/work-orders/import/${preview!.batchId}`, { method: 'DELETE' }), onSuccess: () => { setPreview(null); setFile(null); } });
 

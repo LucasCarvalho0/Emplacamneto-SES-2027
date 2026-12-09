@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { formatWorkOrderLabel } from '@/lib/utils';
 import { CATEGORIES, CATEGORY_LABEL, type Category } from '@sese/shared';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -43,7 +44,7 @@ export default function WorkOrderDetail() {
   return (
     <>
       <div className="mb-4"><Button variant="outline" asChild><Link href="/admin/work-orders">Voltar às ordens importadas</Link></Button></div>
-      <PageTitle title={wo ? `OS ${wo.code}` : 'OS'} subtitle="Veículos na ordem de rota (pátio interno → áreas externas)" />
+      <PageTitle title={wo ? formatWorkOrderLabel(wo.code) : 'OS'} subtitle="Veículos na ordem de rota (pátio interno → áreas externas)" />
       <ErrorNote error={q.error} />
       {closeDone && <div className="mb-4 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-900" role="status"><CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />{closeDone}</div>}
       {wo && (
@@ -89,7 +90,7 @@ export default function WorkOrderDetail() {
       )}
       {closing && wo && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/65 p-3 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="close-work-order-title">
         <div className="w-full max-w-lg space-y-4 rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
-          <div className="flex items-start gap-3"><AlertTriangle className="mt-0.5 h-6 w-6 shrink-0 text-red-600" /><div><h2 id="close-work-order-title" className="text-xl font-black text-slate-900">Encerrar OS {wo.code}?</h2><p className="mt-1 text-sm text-slate-600">Esta ação encerra também os lotes dos operadores.</p></div></div>
+          <div className="flex items-start gap-3"><AlertTriangle className="mt-0.5 h-6 w-6 shrink-0 text-red-600" /><div><h2 id="close-work-order-title" className="text-xl font-black text-slate-900">Encerrar {formatWorkOrderLabel(wo.code)}?</h2><p className="mt-1 text-sm text-slate-600">Esta ação encerra também os lotes dos operadores.</p></div></div>
           <div className="rounded-xl bg-amber-50 p-3 text-sm leading-relaxed text-amber-950">
             <p><b>{wo.completedCount} emplacado(s)</b> permanecerão na OS e no histórico.</p>
             <p className="mt-1"><b>{wo.pendingCount} não concluído(s)</b>{wo.inProgressCount ? `, incluindo ${wo.inProgressCount} em andamento,` : ''} serão retirados da OS e poderão entrar em uma nova importação.</p>
