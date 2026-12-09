@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Download } from 'lucide-react';
+import { ChevronDown, Download } from 'lucide-react';
 import { api, qs } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -47,9 +47,9 @@ export default function ReportsPage() {
 
       <Card className="mb-4">
         <CardHeader>Baixar chassis feitos no dia e pendentes</CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(10rem,0.8fr)_minmax(14rem,1.2fr)_auto] lg:items-end">
-          <div><Label htmlFor="daily-vehicles-date" className="normal-case tracking-normal">{'Dia da produ\u00e7\u00e3o'}</Label><Input id="daily-vehicles-date" type="date" value={dailyDate} onChange={(e) => setDailyDate(e.target.value)} /></div>
-          <div><Label htmlFor="daily-vehicles-mode" className="normal-case tracking-normal">{'O que deseja baixar?'}</Label><select id="daily-vehicles-mode" className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-100" value={dailyMode} onChange={(e) => setDailyMode(e.target.value as typeof dailyMode)}><option value="completed">{'Somente feitos na data'}</option><option value="pending">{'Somente pendentes da data'}</option><option value="all">{'Todos: feitos e pendentes'}</option></select></div>
+        <CardContent className="grid gap-3 sm:grid-cols-[10rem_18rem] lg:grid-cols-[10rem_18rem_auto] lg:items-end">
+          <div className="w-40 max-w-full"><Label htmlFor="daily-vehicles-date" className="normal-case tracking-normal">{'Dia da produ\u00e7\u00e3o'}</Label><Input id="daily-vehicles-date" type="date" className="w-40 max-w-full px-1.5" value={dailyDate} onClick={(event) => { if (typeof event.currentTarget.showPicker === 'function') event.currentTarget.showPicker(); }} onChange={(e) => setDailyDate(e.target.value)} /></div>
+          <div className="w-full max-w-72"><Label htmlFor="daily-vehicles-mode" className="normal-case tracking-normal">{'O que deseja baixar?'}</Label><div className="relative"><select id="daily-vehicles-mode" className="h-11 w-full appearance-none rounded-xl border border-slate-200 bg-white py-0 pl-3.5 pr-10 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-100" value={dailyMode} onChange={(e) => setDailyMode(e.target.value as typeof dailyMode)}><option value="completed">{'Somente feitos na data'}</option><option value="pending">{'Somente pendentes da data'}</option><option value="all">{'Todos: feitos e pendentes'}</option></select><ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-700" /></div></div>
           <div className="grid grid-cols-2 gap-2 sm:col-span-2 lg:col-span-1">
             <Button size="sm" variant="outline" className="w-full" disabled={!dailyDate} onClick={() => window.location.assign(dailyExp('pdf'))}><Download className="h-3 w-3" /> Baixar PDF</Button>
             <Button size="sm" variant="outline" className="w-full" disabled={!dailyDate} onClick={() => window.location.assign(dailyExp('xlsx'))}><Download className="h-3 w-3" /> Baixar Excel</Button>
