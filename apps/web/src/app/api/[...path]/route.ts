@@ -301,10 +301,10 @@ async function dispatch(request: NextRequest) {
     requireRole(user, 'ADMIN');
     const query = Object.fromEntries(request.nextUrl.searchParams.entries());
     const table = query.report === 'daily-vehicles'
-      ? await services.reports.dailyVehiclesTable(query.day ?? '')
+      ? await services.reports.dailyVehiclesTable(query.day ?? '', query.mode ?? 'all')
       : query.report === 'general' ? await services.reports.generalTable(query) : await services.reports.operatorsTable(query);
     const output = await render(table, query.format ?? 'csv');
-    const filename = query.report === 'daily-vehicles' ? `chassis-${query.day}.${output.ext}` : `relatorio-${query.report ?? 'operadores'}.${output.ext}`;
+    const filename = query.report === 'daily-vehicles' ? `chassis-${query.mode ?? 'all'}-${query.day}.${output.ext}` : `relatorio-${query.report ?? 'operadores'}.${output.ext}`;
     return new NextResponse(output.buffer, { headers: {
       'Content-Type': output.mime,
       'Content-Disposition': `attachment; filename="${filename}"`,

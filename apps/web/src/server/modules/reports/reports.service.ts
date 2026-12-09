@@ -12,9 +12,10 @@ export class ReportsService {
   constructor(private readonly prisma: PrismaService) {}
 
   /** Lista concluidos naquele dia e o saldo pendente atual, sem carregar campos desnecessarios. */
-  async dailyVehiclesTable(day: string): Promise<Table> {
+  async dailyVehiclesTable(day: string, mode = 'all'): Promise<Table> {
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
     if (!match) throw new BadRequestException('Informe uma data valida para o relatorio.');
+    if (!['completed', 'pending', 'all'].includes(mode)) throw new BadRequestException('Selecione quais veiculos deseja baixar.');
     const [, year, month, date] = match;
     const calendarDay = new Date(Date.UTC(Number(year), Number(month) - 1, Number(date)));
     if (Number.isNaN(calendarDay.getTime()) || calendarDay.toISOString().slice(0, 10) !== day) throw new BadRequestException('Informe uma data valida para o relatorio.');
@@ -23,12 +24,12 @@ export class ReportsService {
     const from = new Date(`${day}T00:00:00.000-03:00`);
     const to = new Date(from.getTime() + 24 * 60 * 60 * 1000);
     const [completed, pending] = await Promise.all([
-      this.prisma.workOrderVehicle.findMany({
+      mode === 'pending' ? Promise.resolve([]) : this.prisma.workOrderVehicle.findMany({
         where: { status: 'COMPLETED', service: { is: { status: 'COMPLETED', completedAt: { gte: from, lt: to } } } },
         select: { vehicle: { select: { vin: true } }, service: { select: { operator: { select: { name: true } } } } },
       }),
-      this.prisma.workOrderVehicle.findMany({
-        where: { status: { notIn: ['COMPLETED', 'CANCELLED'] } },
+      mode === 'completed' ? Promise.resolve([]) : this.prisma.workOrderVehicle.findMany({
+        where: { status: { notIn: ['COMPLETED', 'CANCELLED'] }, workOrder: { serviceDate: new Date(`${day}T00:00:00.000Z`) } },
         select: {
           vehicle: { select: { vin: true } },
           service: { select: { operator: { select: { name: true } } } },
@@ -41,7 +42,8 @@ export class ReportsService {
       ...completed.map((line) => [line.service?.operator?.name ?? 'Acesso excluido', line.vehicle.vin, 'OK']),
       ...pending.map((line) => [line.service?.operator?.name ?? line.assignments[0]?.operatorAssignment.operator?.name ?? 'Sem operador', line.vehicle.vin, 'PENDENTE']),
     ];
-    return { title: `Chassis do dia ${day}`, columns: ['Operador', 'Chassi', 'Status'], rows };
+    const title = mode === 'completed' ? `Chassis feitos em ${day}` : mode === 'pending' ? `Chassis pendentes em ${day}` : `Chassis feitos e pendentes em ${day}`;
+    return { title, columns: ['Operador', 'Chassi', 'Status'], rows };
   }
 
   /** Relatório por operador: um registro por lote de operador, OS e categoria. */

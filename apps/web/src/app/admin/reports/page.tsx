@@ -20,6 +20,7 @@ const saoPauloToday = () => {
 export default function ReportsPage() {
   const [f, setF] = useState({ from: iso(new Date(today.getFullYear(), today.getMonth(), 1)), to: iso(today), operatorId: '', category: '' });
   const [dailyDate, setDailyDate] = useState(saoPauloToday);
+  const [dailyMode, setDailyMode] = useState<'completed' | 'pending' | 'all'>('all');
   const [applied, setApplied] = useState(f);
   const operators = useQuery({ queryKey: ['operators-all'], queryFn: () => api<any[]>('/users?role=OPERATOR') });
   const rep = useQuery({ queryKey: ['rep-operators', applied], queryFn: () => api<any[]>(`/reports/operators${qs(applied)}`) });
@@ -29,7 +30,7 @@ export default function ReportsPage() {
     setF({ ...f, from, to: iso(today) });
   };
   const exp = (report: string, format: string) => `/api/reports/export${qs({ ...applied, report, format })}`;
-  const dailyExp = (format: 'xlsx' | 'pdf') => `/api/reports/export${qs({ report: 'daily-vehicles', day: dailyDate, format })}`;
+  const dailyExp = (format: 'xlsx' | 'pdf') => `/api/reports/export${qs({ report: 'daily-vehicles', day: dailyDate, mode: dailyMode, format })}`;
   const h = (s: number) => `${Math.floor(s / 3600)}h${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`;
 
   return (
@@ -46,13 +47,14 @@ export default function ReportsPage() {
 
       <Card className="mb-4">
         <CardHeader>Baixar chassis feitos no dia e pendentes</CardHeader>
-        <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div className="w-full sm:max-w-xs"><Label htmlFor="daily-vehicles-date">Dia da produÃ§Ã£o</Label><Input id="daily-vehicles-date" type="date" value={dailyDate} onChange={(e) => setDailyDate(e.target.value)} /></div>
-          <p className="text-xs text-muted-foreground sm:max-w-sm">O arquivo traz os chassis concluÃ­dos nessa data como OK e o saldo pendente atual como PENDENTE, com o operador responsÃ¡vel.</p>
-          <div className="flex shrink-0 gap-2">
-            <Button size="sm" variant="outline" disabled={!dailyDate} onClick={() => window.location.assign(dailyExp('pdf'))}><Download className="h-3 w-3" /> PDF</Button>
-            <Button size="sm" variant="outline" disabled={!dailyDate} onClick={() => window.location.assign(dailyExp('xlsx'))}><Download className="h-3 w-3" /> Excel</Button>
+        <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(10rem,0.8fr)_minmax(14rem,1.2fr)_auto] lg:items-end">
+          <div><Label htmlFor="daily-vehicles-date" className="normal-case tracking-normal">{'Dia da produ\u00e7\u00e3o'}</Label><Input id="daily-vehicles-date" type="date" value={dailyDate} onChange={(e) => setDailyDate(e.target.value)} /></div>
+          <div><Label htmlFor="daily-vehicles-mode" className="normal-case tracking-normal">{'O que deseja baixar?'}</Label><select id="daily-vehicles-mode" className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-100" value={dailyMode} onChange={(e) => setDailyMode(e.target.value as typeof dailyMode)}><option value="completed">{'Somente feitos na data'}</option><option value="pending">{'Somente pendentes da data'}</option><option value="all">{'Todos: feitos e pendentes'}</option></select></div>
+          <div className="grid grid-cols-2 gap-2 sm:col-span-2 lg:col-span-1">
+            <Button size="sm" variant="outline" className="w-full" disabled={!dailyDate} onClick={() => window.location.assign(dailyExp('pdf'))}><Download className="h-3 w-3" /> Baixar PDF</Button>
+            <Button size="sm" variant="outline" className="w-full" disabled={!dailyDate} onClick={() => window.location.assign(dailyExp('xlsx'))}><Download className="h-3 w-3" /> Baixar Excel</Button>
           </div>
+          <p className="text-xs text-muted-foreground sm:col-span-2 lg:col-span-3">{'Feitos = emplacados na data selecionada. Pendentes = saldo atual das OS com essa data.'}</p>
         </CardContent>
       </Card>
 
