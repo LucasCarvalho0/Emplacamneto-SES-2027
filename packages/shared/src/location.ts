@@ -45,32 +45,19 @@ export function classifyLocation(location: string, rules: LocationRuleLike[]): Z
 }
 
 const ZONE_ORDER: Record<Zone, number> = { INTERNAL: 0, EXTERNAL: 1, UNCLASSIFIED: 2 };
-const PRIORITY_YARD_PREFIX_ORDER = ['BL', 'RA', 'RB', 'RC'] as const;
-const PRIORITY_YARD_PREFIX_RANK = new Map<string, number>(PRIORITY_YARD_PREFIX_ORDER.map((prefix, index) => [prefix, index]));
-
-function locationPrefix(location: string): string {
-  return normalizeLocation(location).match(/^[A-Z]+/)?.[0] ?? '';
-}
 
 function isYardLocation(location: string): boolean {
   // Imported yard cells can include a route prefix before the patio code (for example 1B0BL1D).
   return /^[A-Z0-9]+$/.test(normalizeLocation(location));
 }
 
-/** BL first, then RA/RB/RC, then every other patio slot in natural alphabetical order. */
+/** Excel-style A–Z order by the complete location code; embedded numbers remain text. */
 export function compareYardLocations(a: string, b: string): number {
   const na = normalizeLocation(a), nb = normalizeLocation(b);
-  const rank = (location: string) => {
-    const embeddedPriority = location.match(/BL|RA|RB|RC/)?.[0];
-    const prefix = embeddedPriority ?? locationPrefix(location);
-    return PRIORITY_YARD_PREFIX_RANK.get(prefix) ?? PRIORITY_YARD_PREFIX_ORDER.length;
-  };
-  const ra = rank(na), rb = rank(nb);
-  if (ra !== rb) return ra - rb;
-  return naturalCompare(na, nb);
+  return na.localeCompare(nb, 'pt-BR', { numeric: false, sensitivity: 'base' });
 }
 
-/** Applies BL/RA/RB/RC priority and alphabetical patio order; configured zones sort non-patio locations. */
+/** Applies Excel-style order to patio codes; configured zones still sort non-patio labels. */
 export function makeRouteComparator(rules: LocationRuleLike[]) {
   return (a: string, b: string): number => {
     const yardA = isYardLocation(a);

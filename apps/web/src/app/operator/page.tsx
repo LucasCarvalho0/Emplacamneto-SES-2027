@@ -206,7 +206,7 @@ export default function OperatorPage() {
           <div className="space-y-3 sm:space-y-4">
             <div className="rounded-xl border border-brand/20 bg-blue-50 p-2 sm:p-4">
               <h2 className="text-base font-black text-brand sm:text-lg">1. Separar placas</h2>
-              <p className="mt-1 text-xs leading-snug text-slate-700 sm:text-sm">Procure as vagas por c&oacute;digo: BL, RA, RB, RC e depois os p&aacute;tios em ordem alfab&eacute;tica natural, incluindo letras e n&uacute;meros (AA101, BL1A, P10A, VPC1). Dentro de cada vaga, as placas ficam em ordem alfab&eacute;tica. Confirme cada placa encontrada; a separa&ccedil;&atilde;o s&oacute; pode ser conclu&iacute;da quando todas forem confirmadas.</p>
+              <p className="mt-1 text-xs leading-snug text-slate-700 sm:text-sm">Procure as vagas em ordem alfab&eacute;tica A–Z pelo c&oacute;digo completo da vaga, igual &agrave; classifica&ccedil;&atilde;o da coluna no Excel. Dentro de cada vaga, as placas ficam em ordem alfab&eacute;tica. Confirme cada placa encontrada; a separa&ccedil;&atilde;o s&oacute; pode ser conclu&iacute;da quando todas forem confirmadas.</p>
             </div>
             <Input placeholder="Pesquisar placa, chassi ou vaga" value={search} onChange={(e) => setSearch(e.target.value)} />
             {[...preparationOrders.values()].map((order) => {
@@ -275,7 +275,7 @@ export default function OperatorPage() {
             <div className="mt-3 space-y-5">
               {[...vehiclesByWorkOrder.values()].map((group) => (
                 <section key={group.code} className="space-y-2">
-                  <h2 className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-black text-brand">OS {group.code} &middot; vagas BL, RA, RB, RC e p&aacute;tios em ordem alfab&eacute;tica</h2>
+                  <h2 className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-black text-brand">OS {group.code} &middot; vagas em ordem alfab&eacute;tica pelo c&oacute;digo completo</h2>
                   <ul className="space-y-2 sm:space-y-3">
                     {group.vehicles.map((v, i) => (
                       <li key={v.id} className={cn('rounded-2xl border p-3 shadow-sm transition-shadow hover:shadow-md sm:p-4', v.status === 'COMPLETED' ? 'border-emerald-200 bg-emerald-50/50' : v.status === 'IN_PROGRESS' ? 'border-amber-300 bg-amber-50' : v.status === 'OUT_OF_SLOT' ? 'border-orange-300 bg-orange-50' : v.resolvedOutOfSlot ? 'border-violet-300 bg-violet-50' : 'border-slate-200 bg-white')}>
