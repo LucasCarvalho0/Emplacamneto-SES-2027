@@ -1,4 +1,4 @@
-const CACHE_NAME = 'emplacamento-sese-shell-v7';
+const CACHE_NAME = 'emplacamento-sese-shell-v8';
 const OFFLINE_URL = '/offline.html';
 const SHELL_ASSETS = [
   OFFLINE_URL,
