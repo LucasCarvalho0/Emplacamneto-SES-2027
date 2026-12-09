@@ -80,8 +80,13 @@ export default function OperatorPage() {
           ? await api<ScanRes>('/operator/confirm-start', { method: 'POST', json: { workOrderVehicleId: p.id, operationId: p.operationId } })
           : await api<ScanRes>(`/operator/vehicles/${p.id}/complete`, { method: 'POST', json: { operationId: p.operationId } });
       setPending(null);
-      if (p.kind === 'start' && r.ok) { setResult(r); refresh(); }
-      else { setResult(r); refresh(); }
+      refresh();
+      if ((p.kind === 'start' && r.code === 'STARTED') || (p.kind === 'complete' && r.code === 'FINISHED')) {
+        setResult(null);
+        setTimeout(() => scanRef.current?.focus(), 50);
+      } else {
+        setResult(r);
+      }
     } catch (e) {
       const err = e as ApiError;
       if (err.status === 0) setPending(p); // sem confirmação do servidor: NADA foi registrado; reenvio usa a MESMA operationId
@@ -315,10 +320,10 @@ export default function OperatorPage() {
           )}
           {result.info && <p className="text-sm sm:text-lg">{result.info.completedAt && `Em ${fmtDateTime(result.info.completedAt)}`}{result.info.operatorName && ` por ${result.info.operatorName}`}</p>}
           {result.code === 'CONFIRM_START' && result.vehicle && result.info?.operationId && (
-            <Button size="lg" variant="success" className="h-auto min-h-14 w-full whitespace-normal px-3 py-3 text-base font-black leading-tight sm:min-h-16 sm:text-xl" disabled={busy} onClick={() => { const id = result.vehicle!.id; const operationId = result.info!.operationId!; call({ kind: 'start', id, operationId }); }}>{busy ? 'INICIANDO...' : 'CONFIRMAR'}</Button>
+            <Button size="lg" variant="success" className="h-auto min-h-14 w-full whitespace-normal px-3 py-3 text-base font-black leading-tight sm:min-h-16 sm:text-xl" disabled={busy} onClick={() => { const id = result.vehicle!.id; const operationId = result.info!.operationId!; call({ kind: 'start', id, operationId }); }}>{busy ? 'INICIANDO...' : 'OK, INICIAR EMPLACAMENTO'}</Button>
           )}
           {result.code === 'CONFIRM_FINISH' && result.vehicle && (
-            <Button size="lg" variant="success" className="h-auto min-h-14 w-full whitespace-normal px-3 py-3 text-base font-black leading-tight sm:min-h-16 sm:text-xl" disabled={busy} onClick={() => { const id = result.vehicle!.id; setResult(null); call({ kind: 'complete', id, operationId: crypto.randomUUID() }); }}>{busy ? 'CONFIRMANDO...' : 'CONFIRMAR'}</Button>
+            <Button size="lg" variant="success" className="h-auto min-h-14 w-full whitespace-normal px-3 py-3 text-base font-black leading-tight sm:min-h-16 sm:text-xl" disabled={busy} onClick={() => { const id = result.vehicle!.id; call({ kind: 'complete', id, operationId: crypto.randomUUID() }); }}>{busy ? 'FINALIZANDO...' : 'FINALIZAR EMPLACAMENTO'}</Button>
           )}
           <Button
             type="button"
