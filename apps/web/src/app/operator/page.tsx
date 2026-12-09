@@ -34,8 +34,8 @@ export default function OperatorPage() {
   const [closingBusy, setClosingBusy] = useState(false);
 
   const me = useQuery({ queryKey: ['me'], queryFn: () => api<{ user: { role: string } }>('/auth/me') });
-  const summary = useQuery({ queryKey: ['op-summary'], queryFn: () => api<any>('/operator/summary'), refetchInterval: 3_000 });
-  const vehicles = useQuery({ queryKey: ['op-vehicles', search], queryFn: () => api<Vehicle[]>(`/operator/vehicles?q=${encodeURIComponent(search)}`), refetchInterval: 3_000 });
+  const summary = useQuery({ queryKey: ['op-summary'], queryFn: () => api<any>('/operator/summary'), refetchInterval: 3_000, enabled: me.data?.user.role === 'OPERATOR' });
+  const vehicles = useQuery({ queryKey: ['op-vehicles', search], queryFn: () => api<Vehicle[]>(`/operator/vehicles?q=${encodeURIComponent(search)}`), refetchInterval: 3_000, enabled: me.data?.user.role === 'OPERATOR' });
   const s = summary.data;
   useEffect(() => { if (me.data && me.data.user.role !== 'OPERATOR') router.replace('/admin'); }, [me.data, router]);
 
