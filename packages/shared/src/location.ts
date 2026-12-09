@@ -53,15 +53,16 @@ function locationPrefix(location: string): string {
 }
 
 function isYardLocation(location: string): boolean {
-  // Patio slots and adjacent areas use compact alphanumeric codes (A01, BL1A, BLKH, VPC1).
-  return /^[A-Z]{1,5}\d*[A-Z]*\d*$/.test(normalizeLocation(location));
+  // Imported yard cells can include a route prefix before the patio code (for example 1B0BL1D).
+  return /^[A-Z0-9]+$/.test(normalizeLocation(location));
 }
 
 /** BL first, then RA/RB/RC, then every other patio slot in natural alphabetical order. */
 export function compareYardLocations(a: string, b: string): number {
   const na = normalizeLocation(a), nb = normalizeLocation(b);
   const rank = (location: string) => {
-    const prefix = location.startsWith('BL') ? 'BL' : locationPrefix(location);
+    const embeddedPriority = location.match(/BL|RA|RB|RC/)?.[0];
+    const prefix = embeddedPriority ?? locationPrefix(location);
     return PRIORITY_YARD_PREFIX_RANK.get(prefix) ?? PRIORITY_YARD_PREFIX_ORDER.length;
   };
   const ra = rank(na), rb = rank(nb);
