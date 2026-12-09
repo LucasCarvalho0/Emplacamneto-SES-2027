@@ -11,9 +11,15 @@ import { ErrorNote, PageTitle } from '@/components/page-title';
 
 const today = new Date();
 const iso = (d: Date) => d.toISOString().slice(0, 10);
+const saoPauloToday = () => {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? '';
+  return `${part('year')}-${part('month')}-${part('day')}`;
+};
 
 export default function ReportsPage() {
   const [f, setF] = useState({ from: iso(new Date(today.getFullYear(), today.getMonth(), 1)), to: iso(today), operatorId: '', category: '' });
+  const [dailyDate, setDailyDate] = useState(saoPauloToday);
   const [applied, setApplied] = useState(f);
   const operators = useQuery({ queryKey: ['operators-all'], queryFn: () => api<any[]>('/users?role=OPERATOR') });
   const rep = useQuery({ queryKey: ['rep-operators', applied], queryFn: () => api<any[]>(`/reports/operators${qs(applied)}`) });
@@ -23,6 +29,7 @@ export default function ReportsPage() {
     setF({ ...f, from, to: iso(today) });
   };
   const exp = (report: string, format: string) => `/api/reports/export${qs({ ...applied, report, format })}`;
+  const dailyExp = (format: 'xlsx' | 'pdf') => `/api/reports/export${qs({ report: 'daily-vehicles', day: dailyDate, format })}`;
   const h = (s: number) => `${Math.floor(s / 3600)}h${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`;
 
   return (
@@ -36,6 +43,18 @@ export default function ReportsPage() {
         <div className="flex items-end gap-1 md:col-span-2"><Button variant="outline" size="sm" onClick={() => setRange('day')}>Hoje</Button><Button variant="outline" size="sm" onClick={() => setRange('month')}>Mês</Button><Button variant="outline" size="sm" onClick={() => setRange('year')}>Ano</Button><Button onClick={() => setApplied(f)}>Aplicar</Button></div>
       </CardContent></Card>
       <ErrorNote error={rep.error ?? gen.error} />
+
+      <Card className="mb-4">
+        <CardHeader>Baixar chassis feitos no dia e pendentes</CardHeader>
+        <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="w-full sm:max-w-xs"><Label htmlFor="daily-vehicles-date">Dia da produÃ§Ã£o</Label><Input id="daily-vehicles-date" type="date" value={dailyDate} onChange={(e) => setDailyDate(e.target.value)} /></div>
+          <p className="text-xs text-muted-foreground sm:max-w-sm">O arquivo traz os chassis concluÃ­dos nessa data como OK e o saldo pendente atual como PENDENTE, com o operador responsÃ¡vel.</p>
+          <div className="flex shrink-0 gap-2">
+            <Button size="sm" variant="outline" disabled={!dailyDate} onClick={() => window.location.assign(dailyExp('pdf'))}><Download className="h-3 w-3" /> PDF</Button>
+            <Button size="sm" variant="outline" disabled={!dailyDate} onClick={() => window.location.assign(dailyExp('xlsx'))}><Download className="h-3 w-3" /> Excel</Button>
+          </div>
+        </CardContent>
+      </Card>
 
       {gen.data && (
         <Card className="mb-4"><CardHeader className="flex items-center justify-between">Relatório geral
