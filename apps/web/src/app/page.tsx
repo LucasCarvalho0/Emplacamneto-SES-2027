@@ -14,17 +14,19 @@ import { api } from '@/lib/api';
 
 type Form = z.infer<typeof loginSchema>;
 type AuthAnimationState = 'idle' | 'error' | 'success';
-type Particle = { id: number; left: string; top: string; x: string; y: string; delay: string };
+type PasswordParticle = { id: number; character: string; delay: string; x: string; y: string; rotate: string };
 
 export default function LoginPage() {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [authState, setAuthState] = useState<AuthAnimationState>('idle');
-  const [particles, setParticles] = useState<Particle[]>([]);
+  const [particles, setParticles] = useState<PasswordParticle[]>([]);
+  const [showApproval, setShowApproval] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<Form>({ resolver: zodResolver(loginSchema) });
+  const { register, handleSubmit, watch, setValue, formState: { errors, isSubmitting } } = useForm<Form>({ resolver: zodResolver(loginSchema) });
+  const password = watch('password', '');
 
   useEffect(() => () => {
     if (feedbackTimer.current) clearTimeout(feedbackTimer.current);
@@ -34,31 +36,44 @@ export default function LoginPage() {
     setError(null);
     setAuthState('idle');
     setParticles([]);
+    setShowApproval(false);
     if (feedbackTimer.current) clearTimeout(feedbackTimer.current);
     try {
       const r = await api<{ redirectTo: string }>('/auth/login', { method: 'POST', json: v });
       setAuthState('success');
+      setParticles(Array.from(password, (character, id) => ({
+        id,
+        character: showPassword ? character : '•',
+        x: `${70 + Math.round(Math.random() * 70)}px`,
+        y: `${-Math.round(Math.random() * 18)}px`,
+        rotate: `${Math.round(Math.random() * 50 - 25)}deg`,
+        delay: `${Math.min(id * 24, 300)}ms`,
+      })));
       const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      await new Promise((resolve) => window.setTimeout(resolve, reducedMotion ? 140 : 520));
+      await new Promise((resolve) => window.setTimeout(resolve, reducedMotion ? 140 : 800));
+      setParticles([]);
+      setShowApproval(true);
+      await new Promise((resolve) => window.setTimeout(resolve, reducedMotion ? 80 : 500));
       setIsLeaving(true);
       await new Promise((resolve) => window.setTimeout(resolve, reducedMotion ? 80 : 220));
       router.replace(r.redirectTo); // destino definido pelo SERVIDOR conforme o tipo de credencial
     } catch (e: any) {
       setError(e.message);
       setAuthState('error');
-      setParticles(Array.from({ length: 12 }, (_, id) => ({
+      setParticles(Array.from(password, (character, id) => ({
         id,
-        left: `${8 + Math.random() * 84}%`,
-        top: `${18 + Math.random() * 64}%`,
-        x: `${Math.round(Math.random() * 100 - 50)}px`,
-        y: `${55 + Math.round(Math.random() * 75)}px`,
-        delay: `${Math.round(Math.random() * 100)}ms`,
+        character: showPassword ? character : '•',
+        x: `${Math.round(Math.random() * 420 - 210)}px`,
+        y: `${420 + Math.round(Math.random() * 240)}px`,
+        rotate: `${Math.round(Math.random() * 300 - 150)}deg`,
+        delay: `${Math.min(id * 80, 800)}ms`,
       })));
+      setValue('password', '');
       feedbackTimer.current = setTimeout(() => {
         setAuthState('idle');
         setParticles([]);
         feedbackTimer.current = null;
-      }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 140 : 900);
+      }, 4500);
     }
   };
 
@@ -69,7 +84,7 @@ export default function LoginPage() {
       <div className={`relative w-full max-w-lg animate-rise space-y-6 ${isLeaving ? 'auth-panel-exit' : ''}`}>
         <PlateBanner />
         <form onSubmit={handleSubmit(onSubmit)} data-auth-state={authState} className="relative space-y-4 rounded-2xl border border-white/80 bg-white/90 p-6 shadow-xl shadow-blue-950/[0.08] backdrop-blur-sm sm:p-8" noValidate>
-          {particles.length > 0 && <div aria-hidden="true" className="auth-particles">{particles.map((particle) => <span key={particle.id} className="auth-particle" style={{ left: particle.left, top: particle.top, '--particle-x': particle.x, '--particle-y': particle.y, '--particle-delay': particle.delay } as CSSProperties} />)}</div>}
+          {particles.length > 0 && <div aria-hidden="true" className="auth-password-particles">{particles.map((particle) => <span key={particle.id} className="auth-password-particle" style={{ '--particle-x': particle.x, '--particle-y': particle.y, '--particle-rotate': particle.rotate, '--particle-delay': particle.delay } as CSSProperties}>{particle.character}</span>)}</div>}
           <div>
             <Label htmlFor="identifier">E-mail ou matrícula</Label>
             <Input id="identifier" autoComplete="username" autoCapitalize="none" placeholder="admin@empresa.com ou 12345" {...register('identifier')} />
@@ -78,8 +93,8 @@ export default function LoginPage() {
           <div>
             <Label htmlFor="password">Senha</Label>
             <div className="relative">
-              <Input id="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" className={`pr-11 ${authState === 'error' ? 'auth-password-error' : authState === 'success' ? 'auth-password-success' : ''}`} {...register('password')} />
-              {authState === 'success' && <span aria-hidden="true" className="auth-password-check"><Check className="h-5 w-5" strokeWidth={3} /></span>}
+              <Input id="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" className={`pr-11 ${authState === 'error' ? 'auth-password-error' : authState === 'success' ? 'auth-password-success' : ''} ${particles.length > 0 ? 'auth-password-animating' : ''}`} {...register('password')} />
+              {authState === 'success' && particles.length === 0 && !showApproval && <span aria-hidden="true" className="auth-password-check"><Check className="h-5 w-5" strokeWidth={3} /></span>}
               <button
                 type="button"
                 onClick={() => setShowPassword((visible) => !visible)}
@@ -99,6 +114,7 @@ export default function LoginPage() {
             <PwaInstallButton />
           </div>
           <p className="text-center text-xs text-muted-foreground">Administrativo entra com e-mail. Operador entra com matrícula.</p>
+          {showApproval && <div role="status" className="auth-approval"><span className="auth-approval-icon"><Check className="h-7 w-7" strokeWidth={3} /></span><strong>Acesso aprovado</strong><span>Entrando no painel…</span></div>}
         </form>
       </div>
     </main>

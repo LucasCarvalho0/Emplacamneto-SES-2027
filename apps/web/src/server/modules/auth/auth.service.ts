@@ -1,4 +1,4 @@
-import { UnauthorizedException, HttpException, HttpStatus } from '../../common/http-errors';
+import { UnauthorizedException } from '../../common/http-errors';
 import bcrypt from 'bcryptjs';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../../common/prisma.service';
@@ -13,8 +13,6 @@ const DUMMY_HASH = bcrypt.hashSync('sese-dummy-' + randomBytes(8).toString('hex'
  * Fica atrás desta classe para permitir trocar pelo Better Auth (ver docs/architecture.md).
  */
 export class AuthService {
-  private readonly maxAttempts = Number(process.env.LOGIN_MAX_ATTEMPTS ?? 5);
-  private readonly lockMinutes = Number(process.env.LOGIN_LOCK_MINUTES ?? 15);
   private readonly ttlHours = Number(process.env.SESSION_TTL_HOURS ?? 12);
 
   constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
@@ -27,17 +25,9 @@ export class AuthService {
       where: isEmail ? { email: id.toLowerCase(), role: 'ADMIN' } : { registrationNumber: id, role: 'OPERATOR' },
     });
 
-    if (user?.lockedUntil && user.lockedUntil > new Date())
-      throw new HttpException('Conta temporariamente bloqueada por tentativas excessivas. Tente mais tarde.', HttpStatus.TOO_MANY_REQUESTS);
-
     const ok = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
     if (!user || !ok || !user.active) {
       if (user) {
-        const failed = user.failedLogins + 1;
-        await this.prisma.user.update({
-          where: { id: user.id },
-          data: { failedLogins: failed, lockedUntil: failed >= this.maxAttempts ? new Date(Date.now() + this.lockMinutes * 60_000) : null },
-        });
         await this.audit.log({ userId: user.id, action: 'LOGIN_FAILED', entity: 'User', entityId: user.id });
       }
       throw new UnauthorizedException('Credenciais inválidas');
