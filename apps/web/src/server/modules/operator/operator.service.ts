@@ -8,28 +8,48 @@ import type { AuthUser } from '../../common/auth.types';
 export class OperatorService {
   constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
 
-  private myLines(userId: string) {
+  private myLines(userId: string, needle?: string) {
+    const normalizedNeedle = needle?.trim().toUpperCase().replace(/\s+/g, '');
     return this.prisma.workOrderVehicle.findMany({
-      where: { status: { not: 'CANCELLED' }, workOrder: { status: 'OPEN' }, assignments: { some: { status: 'ACTIVE', operatorAssignment: { operatorId: userId, status: 'ACTIVE' } } } },
-      include: { vehicle: true, workOrder: { select: { code: true } }, assignments: { where: { status: 'ACTIVE' }, include: { operatorAssignment: true } }, occurrences: { where: { operatorId: userId, status: 'RESOLVED' }, orderBy: { resolvedAt: 'desc' }, take: 1, select: { originalLocation: true, newLocation: true, adminNote: true, resolvedAt: true } } },
+      where: {
+        status: { not: 'CANCELLED' }, workOrder: { status: 'OPEN' },
+        assignments: { some: { status: 'ACTIVE', operatorAssignment: { operatorId: userId, status: 'ACTIVE' } } },
+        ...(normalizedNeedle ? { OR: [
+          { vehicle: { is: { vin: { contains: normalizedNeedle, mode: 'insensitive' } } } },
+          { plate: { contains: normalizedNeedle, mode: 'insensitive' } },
+          { currentLocation: { contains: normalizedNeedle, mode: 'insensitive' } },
+        ] } : {}),
+      },
+      select: {
+        id: true, vehicleId: true, workOrderId: true, plate: true, client: true, currentLocation: true, category: true, status: true,
+        platePreparationStatus: true, platePreparedAt: true, sequence: true,
+        vehicle: { select: { vin: true, model: true, color: true } },
+        workOrder: { select: { code: true } },
+        assignments: { where: { status: 'ACTIVE' }, select: { operatorAssignment: { select: { id: true } } } },
+        occurrences: { where: { operatorId: userId, status: 'RESOLVED' }, orderBy: { resolvedAt: 'desc' }, take: 1, select: { originalLocation: true, newLocation: true, adminNote: true, resolvedAt: true } },
+      },
     });
   }
 
   async summary(user: AuthUser) {
-    const lines = await this.myLines(user.id);
-    const assignments = await this.prisma.operatorAssignment.findMany({
+    const [statusCounts, assignments] = await Promise.all([this.prisma.workOrderVehicle.groupBy({
+      by: ['status'],
+      where: { status: { not: 'CANCELLED' }, workOrder: { status: 'OPEN' }, assignments: { some: { status: 'ACTIVE', operatorAssignment: { operatorId: user.id, status: 'ACTIVE' } } } },
+      _count: true,
+    }), this.prisma.operatorAssignment.findMany({
       where: { operatorId: user.id, status: { in: ['ACTIVE', 'CLOSED'] }, workOrder: { status: 'OPEN' } },
       include: { workOrder: { select: { code: true } }, vehicleAssignments: { where: { status: 'ACTIVE' }, include: { workOrderVehicle: { select: { status: true, platePreparationStatus: true, plate: true, currentLocation: true, vehicle: { select: { vin: true } } } } } } },
-    });
-    const total = lines.length;
-    const completed = lines.filter((l) => l.status === 'COMPLETED').length;
+    })]);
+    const count = (status: string) => statusCounts.find((row) => row.status === status)?._count ?? 0;
+    const total = statusCounts.reduce((sum, row) => sum + row._count, 0);
+    const completed = count('COMPLETED');
     return {
       operator: { name: user.name, registrationNumber: user.registrationNumber },
       vinMode: process.env.VIN_MODE === 'LOOSE' ? 'LOOSE' : 'STRICT',
       date: new Date().toISOString(),
       total, completed, pending: total - completed,
-      inProgress: lines.filter((l) => l.status === 'IN_PROGRESS').length,
-      outOfSlot: lines.filter((l) => l.status === 'OUT_OF_SLOT').length,
+      inProgress: count('IN_PROGRESS'),
+      outOfSlot: count('OUT_OF_SLOT'),
       percent: total ? Math.round((completed / total) * 100) : 0,
       platePreparationComplete: assignments.filter((a) => a.status === 'ACTIVE').every((a) => !!a.platePreparationClosedAt),
       assignments: assignments.sort((a, b) => a.workOrder.code.localeCompare(b.workOrder.code, 'pt-BR', { numeric: true }) || a.category.localeCompare(b.category)).map((a) => {
@@ -48,7 +68,7 @@ export class OperatorService {
   /** Lists the operator work orders and vehicles in alphabetical order. */
   async vehicles(user: AuthUser, q?: string) {
     const needle = (q ?? '').trim().toUpperCase().replace(/\s+/g, '');
-    const lines = (await this.myLines(user.id)).filter((l) => !needle || l.vehicle.vin.includes(needle) || l.plate.includes(needle) || l.currentLocation.includes(needle));
+    const lines = await this.myLines(user.id, needle);
     return lines
       .sort((a, b) => compareOperatorVehicleOrder(
           { workOrderCode: a.workOrder.code, location: a.currentLocation, plate: a.plate, sequence: a.sequence },

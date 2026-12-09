@@ -95,10 +95,10 @@ async function dispatch(request: NextRequest) {
   const method = request.method.toUpperCase();
   const route = path.join('/');
   const ip = clientIp(request);
-  rateLimit(`all:${ip}`, 300);
 
   if (method === 'POST' && route === 'auth/login') {
-    rateLimit(`login:${ip}`, 10);
+    // Uma unidade pode ter 20 operadores autenticando no mesmo IP compartilhado.
+    rateLimit(`login:${ip}`, 30);
     const input = validate(loginSchema, await bodyJson(request));
     const result = await services.auth.login(input.identifier, input.password, {
       ip,
@@ -116,6 +116,9 @@ async function dispatch(request: NextRequest) {
   }
 
   const user = await authenticatedUser(request);
+  // Cada operador faz ~40 consultas/min no polling normal de 3s.
+  // O limite individual evita bloquear toda a equipe atrás do mesmo IP.
+  rateLimit(`user:${user.id}`, 300);
 
   if (method === 'POST' && route === 'auth/logout') {
     await services.auth.logout(request.cookies.get(SESSION_COOKIE)?.value);
@@ -338,6 +341,9 @@ async function handler(request: NextRequest) {
     }
     if (error?.code === 'P2021' || error?.code === 'P2022') {
       return NextResponse.json({ statusCode: 503, message: 'O banco precisa receber a atualização do sistema. Aplique as migrations pendentes e reinicie o servidor.' }, { status: 503 });
+    }
+    if (['P1001', 'P1002', 'P1008', 'P1017', 'P2024'].includes(error?.code)) {
+      return NextResponse.json({ statusCode: 503, message: 'Banco de dados temporariamente indisponivel. Tente novamente em instantes.' }, { status: 503, headers: { 'Retry-After': '2' } });
     }
     console.error('Next API error', error);
     return NextResponse.json({ statusCode: 500, message: 'Erro interno. Tente novamente.' }, { status: 500 });
