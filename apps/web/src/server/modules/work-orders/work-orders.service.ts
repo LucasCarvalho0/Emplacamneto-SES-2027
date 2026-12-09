@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, NotFoundException, UnprocessableEntityException } from '../../common/http-errors';
 import { createHash } from 'crypto';
 import { Prisma } from '@prisma/client';
-import { validateImportRows, type ParsedRow, type RowIssue, type VinMode } from '@sese/shared';
+import { comparePlatesAlphabetically, compareYardLocations, validateImportRows, type ParsedRow, type RowIssue, type VinMode } from '@sese/shared';
 import { PrismaService } from '../../common/prisma.service';
 import { AuditService } from '../../common/audit.service';
 import { LocationRulesService } from '../../common/location-rules.service';
@@ -66,7 +66,9 @@ export class WorkOrdersService {
       batchId: batch.id, fileName: batch.fileName, stats, sheets: parsed.sheets, unknownHeaders: parsed.unknownHeaders,
       issues: outcome.issues.slice(0, 1000), issuesTotal: outcome.issues.length,
       alreadyImportedAs: previouslyImported?.workOrder?.code ?? null,
-      sample: outcome.validRows.slice(0, 20),
+      sample: [...outcome.validRows]
+        .sort((a, b) => compareYardLocations(a.location, b.location) || comparePlatesAlphabetically(a, b))
+        .slice(0, 20),
     };
   }
 
@@ -117,11 +119,13 @@ export class WorkOrdersService {
       });
 
       const vehicleIds = new Map<string, string>();
-      const vins = outcome.validRows.map((row) => row.vin);
+      const validRowsByLocation = [...outcome.validRows]
+        .sort((a, b) => compareYardLocations(a.location, b.location) || comparePlatesAlphabetically(a, b));
+      const vins = validRowsByLocation.map((row) => row.vin);
 
       // Avoid one network round trip per vehicle: large spreadsheets can exceed
       // the interactive transaction timeout when each VIN is upserted serially.
-      for (const batchRows of chunked(outcome.validRows, 500)) {
+      for (const batchRows of chunked(validRowsByLocation, 500)) {
         await tx.vehicle.createMany({
           data: batchRows.map((row) => ({ vin: row.vin, model: row.model, color: row.color })),
           skipDuplicates: true,
@@ -129,7 +133,7 @@ export class WorkOrdersService {
       }
 
       // Keep the previous upsert behavior by refreshing model/color in bulk.
-      for (const batchRows of chunked(outcome.validRows, 500)) {
+      for (const batchRows of chunked(validRowsByLocation, 500)) {
         const values = batchRows.map((row) => Prisma.sql`(${row.vin}, ${row.model}, ${row.color})`);
         await tx.$executeRaw(Prisma.sql`
           UPDATE "Vehicle" AS vehicle
@@ -146,7 +150,7 @@ export class WorkOrdersService {
         for (const vehicle of vehicles) vehicleIds.set(vehicle.vin, vehicle.id);
       }
 
-      const orderVehicles = outcome.validRows.map((r, i) => ({
+      const orderVehicles = validRowsByLocation.map((r, i) => ({
           workOrderId: order.id, vehicleId: vehicleIds.get(r.vin)!, plate: r.plate, client: r.client, document: r.document, keysQty: r.keysQty,
           category: r.category, originalLocation: r.location, currentLocation: r.location, status: 'PENDING' as const,
           sequence: i + 1, sourceSheet: r.sheet, sourceRow: r.rowNumber, rawData: r.raw as Prisma.InputJsonValue,

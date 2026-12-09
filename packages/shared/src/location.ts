@@ -45,31 +45,37 @@ export function classifyLocation(location: string, rules: LocationRuleLike[]): Z
 }
 
 const ZONE_ORDER: Record<Zone, number> = { INTERNAL: 0, EXTERNAL: 1, UNCLASSIFIED: 2 };
-const YARD_PREFIX_ORDER = ['A', 'B', 'C', 'H', 'D', 'E', 'F', 'BL', 'IR', 'RA', 'RB', 'RC'] as const;
-const YARD_PREFIX_RANK = new Map<string, number>(YARD_PREFIX_ORDER.map((prefix, index) => [prefix, index]));
+const PRIORITY_YARD_PREFIX_ORDER = ['BL', 'RA', 'RB', 'RC'] as const;
+const PRIORITY_YARD_PREFIX_RANK = new Map<string, number>(PRIORITY_YARD_PREFIX_ORDER.map((prefix, index) => [prefix, index]));
 
 function locationPrefix(location: string): string {
   return normalizeLocation(location).match(/^[A-Z]+/)?.[0] ?? '';
 }
 
-/** Physical yard sequence, then natural order inside each prefix. */
+function isYardLocation(location: string): boolean {
+  // Patio slots and adjacent areas use compact alphanumeric codes (A01, BL1A, BLKH, VPC1).
+  return /^[A-Z]{1,5}\d*[A-Z]*\d*$/.test(normalizeLocation(location));
+}
+
+/** BL first, then RA/RB/RC, then every other patio slot in natural alphabetical order. */
 export function compareYardLocations(a: string, b: string): number {
   const na = normalizeLocation(a), nb = normalizeLocation(b);
-  const ra = YARD_PREFIX_RANK.get(locationPrefix(na));
-  const rb = YARD_PREFIX_RANK.get(locationPrefix(nb));
-  if (ra !== undefined && rb !== undefined && ra !== rb) return ra - rb;
-  if (ra !== undefined && rb === undefined) return -1;
-  if (ra === undefined && rb !== undefined) return 1;
+  const rank = (location: string) => {
+    const prefix = location.startsWith('BL') ? 'BL' : locationPrefix(location);
+    return PRIORITY_YARD_PREFIX_RANK.get(prefix) ?? PRIORITY_YARD_PREFIX_ORDER.length;
+  };
+  const ra = rank(na), rb = rank(nb);
+  if (ra !== rb) return ra - rb;
   return naturalCompare(na, nb);
 }
 
-/** Applies the physical Nissan yard sequence, then configured zones for other locations. */
+/** Applies BL/RA/RB/RC priority and alphabetical patio order; configured zones sort non-patio locations. */
 export function makeRouteComparator(rules: LocationRuleLike[]) {
   return (a: string, b: string): number => {
-    const routeOrder = compareYardLocations(a, b);
-    const prefixA = YARD_PREFIX_RANK.has(locationPrefix(a));
-    const prefixB = YARD_PREFIX_RANK.has(locationPrefix(b));
-    if (prefixA || prefixB) return routeOrder;
+    const yardA = isYardLocation(a);
+    const yardB = isYardLocation(b);
+    if (yardA && yardB) return compareYardLocations(a, b);
+    if (yardA !== yardB) return yardA ? -1 : 1;
     const za = ZONE_ORDER[classifyLocation(a, rules)];
     const zb = ZONE_ORDER[classifyLocation(b, rules)];
     if (za !== zb) return za - zb;
