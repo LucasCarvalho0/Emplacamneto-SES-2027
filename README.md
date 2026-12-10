@@ -18,7 +18,7 @@ npm install
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Configure `DATABASE_URL`, `SEED_ADMIN_EMAIL` e `SEED_ADMIN_PASSWORD` no `.env`. A senha do administrador deve ter pelo menos 8 caracteres. Para PostgreSQL local, rode `docker compose up -d db`. Para PostgreSQL hospedado, use a URL do provedor em `DATABASE_URL`.
+Configure `DATABASE_URL_POOLED`, `DATABASE_URL_DIRECT`, `SEED_ADMIN_EMAIL` e `SEED_ADMIN_PASSWORD` no `.env`. Para banco hospedado, use a URL agrupada em `DATABASE_URL_POOLED` e a URL direta em `DATABASE_URL_DIRECT`. Para PostgreSQL local, as duas variáveis podem usar a mesma URL.
 
 Crie/atualize as tabelas e cadastre o administrador inicial:
 
@@ -61,4 +61,4 @@ O container Next.js aplica migrations, cria o administrador inicial e atende o s
 
 Este repositorio e um monorepo npm. Ao importar no Vercel, selecione `apps/web` como **Root Directory**, mantenha **Next.js** como Framework Preset e habilite **Include source files outside of the Root Directory** para que o build acesse `packages/shared` e `prisma`, que ficam na raiz. Deixe Build Command, Install Command e Output Directory nos valores automaticos do Next.js.
 
-Configure no projeto Vercel as variaveis de ambiente `DATABASE_URL`, `SEED_ADMIN_NAME`, `SEED_ADMIN_EMAIL` e `SEED_ADMIN_PASSWORD`. Use um PostgreSQL hospedado e uma senha forte e exclusiva. Configure tambem `VIN_MODE=STRICT` (ou o modo acordado com a operacao). O app nao cria o banco nem aplica migrations automaticamente na Vercel: antes de liberar o link, aplique `npm run db:migrate` apontando para esse banco e execute `npm run db:seed` com as credenciais iniciais. Depois teste login, atribuicao de OS, separacao e leitura dos chassis no aparelho do operador.
+Configure no projeto Vercel `DATABASE_URL_POOLED` para consultas do aplicativo e `DATABASE_URL_DIRECT` para migrations, além de `SEED_ADMIN_NAME`, `SEED_ADMIN_EMAIL` e `SEED_ADMIN_PASSWORD`. No Prisma Postgres, a URL agrupada usa `pooled.db.prisma.io` e a direta usa `db.prisma.io`. Configure tambem `VIN_MODE=STRICT` (ou o modo acordado com a operacao). O build da Vercel aplica migrations e cria o administrador inicial antes de publicar.

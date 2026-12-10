@@ -18,7 +18,8 @@ services:
     restart: unless-stopped
     depends_on: { db: { condition: service_healthy } }
     environment:
-      DATABASE_URL: ${DATABASE_URL_DOCKER:-postgresql://sese:troque-esta-senha@db:5432/emplacamento_sese?schema=public}
+      DATABASE_URL_POOLED: ${DATABASE_URL_DOCKER:-postgresql://sese:troque-esta-senha@db:5432/emplacamento_sese?schema=public}
+      DATABASE_URL_DIRECT: ${DATABASE_URL_DOCKER:-postgresql://sese:troque-esta-senha@db:5432/emplacamento_sese?schema=public}
       NODE_ENV: production
       SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-12}
       LOGIN_MAX_ATTEMPTS: ${LOGIN_MAX_ATTEMPTS:-5}

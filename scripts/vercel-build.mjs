@@ -17,8 +17,8 @@ function run(command, args) {
 }
 
 if (process.env.VERCEL_ENV === 'production') {
-  if (!process.env.DATABASE_URL) {
-    throw new Error('DATABASE_URL precisa estar configurada no ambiente Production da Vercel.');
+  if (!process.env.DATABASE_URL_POOLED || !process.env.DATABASE_URL_DIRECT) {
+    throw new Error('DATABASE_URL_POOLED e DATABASE_URL_DIRECT precisam estar configuradas no ambiente Production da Vercel.');
   }
   if (!process.env.SEED_ADMIN_EMAIL || !process.env.SEED_ADMIN_PASSWORD) {
     throw new Error('Configure SEED_ADMIN_EMAIL e SEED_ADMIN_PASSWORD no ambiente Production da Vercel.');

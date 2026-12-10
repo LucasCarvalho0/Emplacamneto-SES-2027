@@ -334,18 +334,19 @@ async function handler(request: NextRequest) {
   try {
     return await dispatch(request);
   } catch (error: any) {
+    const prismaErrorCode = error?.code ?? error?.errorCode;
     if (error instanceof HttpException) {
       const response = error.getResponse();
       const body = typeof response === 'string' ? { message: response } : response;
       return NextResponse.json({ statusCode: error.getStatus(), ...body }, { status: error.getStatus() });
     }
-    if (error?.code === 'P2002') {
+    if (prismaErrorCode === 'P2002') {
       return NextResponse.json({ statusCode: 409, message: 'Registro duplicado (restricao de unicidade).' }, { status: 409 });
     }
-    if (error?.code === 'P2021' || error?.code === 'P2022') {
+    if (prismaErrorCode === 'P2021' || prismaErrorCode === 'P2022') {
       return NextResponse.json({ statusCode: 503, message: 'O banco precisa receber a atualização do sistema. Aplique as migrations pendentes e reinicie o servidor.' }, { status: 503 });
     }
-    if (['P1001', 'P1002', 'P1008', 'P1017', 'P2024'].includes(error?.code)) {
+    if (['P1001', 'P1002', 'P1008', 'P1017', 'P2024'].includes(prismaErrorCode) || error?.name === 'PrismaClientInitializationError') {
       return NextResponse.json({ statusCode: 503, message: 'Banco de dados temporariamente indisponivel. Tente novamente em instantes.' }, { status: 503, headers: { 'Retry-After': '2' } });
     }
     console.error('Next API error', error);

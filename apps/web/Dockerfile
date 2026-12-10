@@ -1,6 +1,7 @@
 FROM node:20-bookworm-slim AS build
 WORKDIR /app
-ENV DATABASE_URL=postgresql://build:build@localhost:5432/build?schema=public
+ENV DATABASE_URL_POOLED=postgresql://build:build@localhost:5432/build?schema=public \
+    DATABASE_URL_DIRECT=postgresql://build:build@localhost:5432/build?schema=public
 RUN apt-get update && apt-get install -y openssl && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json* ./
 COPY apps/web/package.json apps/web/
