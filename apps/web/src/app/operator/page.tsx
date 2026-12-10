@@ -329,15 +329,15 @@ export default function OperatorPage() {
           <Button
             type="button"
             size="lg"
-            variant={result.code === 'NOT_ASSIGNED_TO_YOU' ? 'default' : result.code === 'CONFIRM_FINISH' || result.code === 'CONFIRM_START' || result.code === 'STARTED' || result.code === 'FINISHED' || !result.ok ? 'danger' : 'success'}
+            variant="outline"
             className={cn(
               'mt-2 h-auto min-h-14 w-full max-w-md whitespace-normal px-3 py-3 text-sm font-black leading-tight shadow-lg sm:mt-3 sm:min-h-16 sm:px-5 sm:text-xl',
-              result.code === 'NOT_ASSIGNED_TO_YOU' ? 'border-2 border-white bg-blue-700 text-white hover:bg-blue-600' : 'border-2 border-white text-white',
+              'border-2 border-blue-700 bg-blue-700 text-white hover:border-blue-600 hover:bg-blue-600 hover:text-white',
             )}
-            aria-label={result.code === 'NOT_ASSIGNED_TO_YOU' ? 'Voltar para minhas ordens de serviço' : result.code === 'CONFIRM_FINISH' || result.code === 'CONFIRM_START' ? 'Voltar para a leitura' : 'OK, voltar para a leitura'}
+            aria-label={result.code === 'CONFIRM_FINISH' || result.code === 'CONFIRM_START' ? 'Voltar para a leitura' : 'OK, voltar para a leitura'}
             onClick={dismiss}
           >
-            {result.code === 'NOT_ASSIGNED_TO_YOU' ? 'VOLTAR PARA MINHAS OS' : result.code === 'CONFIRM_FINISH' || result.code === 'CONFIRM_START' ? 'VOLTAR' : 'OK — VOLTAR À LEITURA'}
+            {result.code === 'CONFIRM_FINISH' || result.code === 'CONFIRM_START' ? 'VOLTAR' : 'OK — VOLTAR À LEITURA'}
           </Button>
           </div>
         </div>
