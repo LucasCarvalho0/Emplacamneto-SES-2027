@@ -206,7 +206,7 @@ export default function OperatorPage() {
           <div className="space-y-3 sm:space-y-4">
             <div className="rounded-xl border border-brand/20 bg-blue-50 p-2 sm:p-4">
               <h2 className="text-base font-black text-brand sm:text-lg">1. Separar placas</h2>
-              <p className="mt-1 text-xs leading-snug text-slate-700 sm:text-sm">Procure as vagas em ordem alfab&eacute;tica A–Z pelo c&oacute;digo completo da vaga, igual &agrave; classifica&ccedil;&atilde;o da coluna no Excel. Dentro de cada vaga, as placas ficam em ordem alfab&eacute;tica. Confirme cada placa encontrada; a separa&ccedil;&atilde;o s&oacute; pode ser conclu&iacute;da quando todas forem confirmadas.</p>
+              <p className="mt-1 text-xs leading-snug text-slate-700 sm:text-sm">Procure as vagas em ordem alfab&eacute;tica A–Z pelo c&oacute;digo completo da vaga, igual &agrave; classifica&ccedil;&atilde;o da coluna no Excel. Dentro de cada vaga, as placas ficam em ordem alfab&eacute;tica. Marque cada placa como encontrada ou n&atilde;o localizada. As n&atilde;o localizadas ficam pendentes no hist&oacute;rico; depois de classificar todas, conclua a separa&ccedil;&atilde;o e inicie o emplacamento das encontradas.</p>
             </div>
             <Input placeholder="Pesquisar placa, chassi ou vaga" value={search} onChange={(e) => setSearch(e.target.value)} />
             {[...preparationOrders.values()].map((order) => {
@@ -220,7 +220,7 @@ export default function OperatorPage() {
                         <div key={a.id}>
                           <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold">{CATEGORY_LABEL[a.category as keyof typeof CATEGORY_LABEL]} · LOTE {a.batchNumber}</p><p className="text-xs font-bold">{a.plateFound} de {a.plateTotal} encontradas</p></div>
                           <div className="mt-1 h-2 overflow-hidden rounded bg-white"><div className="h-full bg-emerald-500 transition-all" style={{ width: `${a.plateTotal ? (a.plateFound / a.plateTotal) * 100 : 0}%` }} /></div>
-                          {!!a.plateNotFound && <p className="mt-1 text-xs font-semibold text-red-700">{a.plateNotFound} placa(s) ainda n&atilde;o localizada(s).</p>}
+                          {!!a.plateNotFound && <p className="mt-1 text-xs font-semibold text-amber-800">{a.plateNotFound} placa(s) pendente(s), n&atilde;o localizada(s). Voc&ecirc; pode concluir a separa&ccedil;&atilde;o e iniciar as placas encontradas.</p>}
                         </div>
                       ))}
                     </div>
@@ -229,7 +229,7 @@ export default function OperatorPage() {
                     <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200">
                       {plates.map((v, i) => (
                         <li key={v.id} className="flex flex-col gap-1.5 p-2 sm:flex-row sm:items-center sm:justify-between sm:gap-2 sm:p-3">
-                          <div className="min-w-0"><p className="text-[10px] text-muted-foreground sm:text-[11px]">#{i + 1} &middot; PLACA</p><p className="break-all text-2xl font-black leading-tight tracking-wider text-brand sm:text-3xl">{v.plate}</p><p className="break-all font-mono text-[11px] leading-tight text-muted-foreground sm:text-xs">{v.vin} &middot; Vaga {v.location}</p><p className="text-[10px] uppercase text-muted-foreground sm:text-[11px]">{CATEGORY_LABEL[v.category as keyof typeof CATEGORY_LABEL]}</p>{v.platePreparationStatus === 'NOT_FOUND' && <p className="mt-1 text-xs font-bold text-red-700">Ainda n&atilde;o localizada</p>}</div>
+                          <div className="min-w-0"><p className="text-[10px] text-muted-foreground sm:text-[11px]">#{i + 1} &middot; PLACA</p><p className="break-all text-2xl font-black leading-tight tracking-wider text-brand sm:text-3xl">{v.plate}</p><p className="break-all font-mono text-[11px] leading-tight text-muted-foreground sm:text-xs">{v.vin} &middot; Vaga {v.location}</p><p className="text-[10px] uppercase text-muted-foreground sm:text-[11px]">{CATEGORY_LABEL[v.category as keyof typeof CATEGORY_LABEL]}</p>{v.platePreparationStatus === 'NOT_FOUND' && <p className="mt-1 inline-flex rounded-md bg-amber-100 px-2 py-1 text-xs font-bold text-amber-900">PENDENTE · PLACA N&Atilde;O LOCALIZADA</p>}</div>
                           <div className="grid grid-cols-2 gap-1.5 sm:w-auto sm:gap-2">
                             <Button type="button" size="sm" disabled={plateCheck.isPending} onClick={() => plateCheck.mutate({ id: v.id, status: 'FOUND' })}>{v.platePreparationStatus === 'NOT_FOUND' ? 'ENCONTREI DEPOIS' : 'ENCONTREI A PLACA'}</Button>
                             {v.platePreparationStatus !== 'NOT_FOUND' && <Button type="button" size="sm" variant="outline" disabled={plateCheck.isPending} onClick={() => plateCheck.mutate({ id: v.id, status: 'NOT_FOUND' })}>NAO ENCONTREI</Button>}
@@ -286,6 +286,7 @@ export default function OperatorPage() {
                         <p className="mt-1 break-all font-mono text-xs font-semibold sm:text-sm">{v.vin}</p>
                         <p className="break-words text-sm">{v.model} &middot; {v.color} &middot; {v.client}</p>
                         <p className="text-[10px] uppercase text-muted-foreground sm:text-[11px]">{CATEGORY_LABEL[v.category as keyof typeof CATEGORY_LABEL]}</p>
+                        {v.platePreparationStatus === 'NOT_FOUND' && v.status === 'ASSIGNED' && <Button type="button" size="sm" variant="outline" className="mt-2 w-full border-amber-300 text-amber-900 hover:bg-amber-50 sm:w-auto" disabled={plateCheck.isPending} onClick={() => plateCheck.mutate({ id: v.id, status: 'FOUND' })}>ENCONTREI DEPOIS</Button>}
                         {v.resolvedOutOfSlot && <div className="mt-2 rounded-lg border border-violet-200 bg-white/80 p-2 text-xs font-semibold text-violet-900"><span className="font-black">FORA DE VAGA · ADMINISTRATIVO ATUALIZOU</span><p className="mt-1">Você informou <b>{v.resolvedOutOfSlot.originalLocation}</b> · nova vaga <b>{v.resolvedOutOfSlot.newLocation ?? v.location}</b></p>{v.resolvedOutOfSlot.adminNote && <p className="mt-1 break-words font-normal">{v.resolvedOutOfSlot.adminNote}</p>}</div>}
                         {v.status === 'ASSIGNED' && <Button variant="outline" size="lg" className="mt-2 w-full border-orange-500 text-orange-700 hover:bg-orange-50" onClick={() => setOos({ v, note: '', operationId: crypto.randomUUID() })}><MapPinOff className="h-5 w-5" /> INFORMAR FORA DE VAGA</Button>}
                       </li>
@@ -328,15 +329,15 @@ export default function OperatorPage() {
           <Button
             type="button"
             size="lg"
-            variant={result.code === 'CONFIRM_FINISH' || result.code === 'CONFIRM_START' || result.code === 'STARTED' || result.code === 'FINISHED' || !result.ok ? 'danger' : 'success'}
+            variant={result.code === 'NOT_ASSIGNED_TO_YOU' ? 'default' : result.code === 'CONFIRM_FINISH' || result.code === 'CONFIRM_START' || result.code === 'STARTED' || result.code === 'FINISHED' || !result.ok ? 'danger' : 'success'}
             className={cn(
-              'h-auto min-h-14 w-full whitespace-normal px-3 py-3 text-sm font-black leading-tight shadow-lg sm:min-h-16 sm:text-xl',
-              'border-2 border-white text-white',
+              'mt-2 h-auto min-h-14 w-full max-w-md whitespace-normal px-3 py-3 text-sm font-black leading-tight shadow-lg sm:mt-3 sm:min-h-16 sm:px-5 sm:text-xl',
+              result.code === 'NOT_ASSIGNED_TO_YOU' ? 'border-2 border-white bg-blue-700 text-white hover:bg-blue-600' : 'border-2 border-white text-white',
             )}
-            aria-label={result.code === 'CONFIRM_FINISH' || result.code === 'CONFIRM_START' ? 'Voltar para a leitura' : 'OK, voltar para a leitura'}
+            aria-label={result.code === 'NOT_ASSIGNED_TO_YOU' ? 'Voltar para minhas ordens de serviço' : result.code === 'CONFIRM_FINISH' || result.code === 'CONFIRM_START' ? 'Voltar para a leitura' : 'OK, voltar para a leitura'}
             onClick={dismiss}
           >
-            {result.code === 'CONFIRM_FINISH' || result.code === 'CONFIRM_START' ? 'VOLTAR' : 'OK — VOLTAR À LEITURA'}
+            {result.code === 'NOT_ASSIGNED_TO_YOU' ? 'VOLTAR PARA MINHAS OS' : result.code === 'CONFIRM_FINISH' || result.code === 'CONFIRM_START' ? 'VOLTAR' : 'OK — VOLTAR À LEITURA'}
           </Button>
           </div>
         </div>

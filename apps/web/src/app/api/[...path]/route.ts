@@ -32,7 +32,7 @@ const confirmImportSchema = z.object({
   importValidOnly: z.boolean().default(false),
 });
 const noteSchema = z.object({ note: z.string().trim().min(1).max(500) });
-const closeWorkOrderSchema = z.object({ reason: z.string().trim().min(3).max(1000) });
+const closeWorkOrderSchema = z.object({ reason: z.string().trim().max(1000).optional() });
 
 function rateLimit(key: string, max: number, windowMs = 60_000) {
   const now = Date.now();

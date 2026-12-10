@@ -199,9 +199,8 @@ export class WorkOrdersService {
   }
 
   /** Closes an entire order, keeping completed vehicles and archiving the remainder. */
-  async close(id: string, reason: string, adminId: string) {
-    const closeReason = reason.trim();
-    if (closeReason.length < 3) throw new BadRequestException('Explique o motivo do encerramento (mínimo de 3 caracteres).');
+  async close(id: string, reason: string | undefined, adminId: string) {
+    const closeReason = reason?.trim() || null;
 
     return this.prisma.critical(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "WorkOrder" WHERE "id" = ${id} FOR UPDATE`;
@@ -227,7 +226,8 @@ export class WorkOrdersService {
         // Cancel services in progress too, so a late scan cannot finish a closed OS.
         await tx.vehicleService.updateMany({ where: { workOrderVehicleId: { in: unfinishedIds }, status: 'IN_PROGRESS' }, data: { status: 'CANCELLED' } });
         await tx.workOrderVehicle.updateMany({ where: { id: { in: unfinishedIds }, status: { notIn: ['COMPLETED', 'CANCELLED'] } }, data: { status: 'CANCELLED', version: { increment: 1 } } });
-        await tx.vehicleAssignment.updateMany({ where: { workOrderVehicleId: { in: unfinishedIds }, status: 'ACTIVE' }, data: { status: 'REPLACED', replacedAt: now, reason: `OS encerrada pelo administrativo: ${closeReason}` } });
+        const assignmentReason = closeReason ? `OS encerrada pelo administrativo: ${closeReason}` : 'OS encerrada pelo administrativo';
+        await tx.vehicleAssignment.updateMany({ where: { workOrderVehicleId: { in: unfinishedIds }, status: 'ACTIVE' }, data: { status: 'REPLACED', replacedAt: now, reason: assignmentReason } });
       }
 
       for (const assignment of wo.assignments) {

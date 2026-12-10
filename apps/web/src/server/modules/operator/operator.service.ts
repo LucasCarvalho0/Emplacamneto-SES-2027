@@ -56,9 +56,10 @@ export class OperatorService {
         const assignedLines = a.vehicleAssignments.map((v) => v.workOrderVehicle).filter((l) => l.status !== 'CANCELLED' && l.status !== 'COMPLETED');
         const found = assignedLines.filter((l) => l.platePreparationStatus === 'FOUND').length;
         const notFound = assignedLines.filter((l) => l.platePreparationStatus === 'NOT_FOUND').length;
+        const plateRemaining = assignedLines.filter((l) => l.platePreparationStatus === 'PENDING').length;
         const incomplete = a.vehicleAssignments.map((v) => v.workOrderVehicle).filter((l) => l.status !== 'COMPLETED' && l.status !== 'CANCELLED');
         const serviceStarted = a.vehicleAssignments.some((v) => v.workOrderVehicle.status === 'IN_PROGRESS' || v.workOrderVehicle.status === 'COMPLETED');
-        return { id: a.id, batchNumber: a.batchNumber, workOrderId: a.workOrderId, code: a.workOrder.code, category: a.category, status: a.status, platePreparationClosedAt: a.platePreparationClosedAt, plateTotal: assignedLines.length, plateFound: found, plateNotFound: notFound, plateRemaining: assignedLines.length - found, serviceStarted,
+        return { id: a.id, batchNumber: a.batchNumber, workOrderId: a.workOrderId, code: a.workOrder.code, category: a.category, status: a.status, platePreparationClosedAt: a.platePreparationClosedAt, plateTotal: assignedLines.length, plateFound: found, plateNotFound: notFound, plateRemaining, serviceStarted,
           servicePending: incomplete.length, serviceInProgress: incomplete.filter((l) => l.status === 'IN_PROGRESS').length,
           servicePendencies: incomplete.map((l) => ({ plate: l.plate, vin: l.vehicle.vin, location: l.currentLocation, status: l.status })) };
       }),
@@ -111,12 +112,12 @@ export class OperatorService {
       if (assignment.platePreparationClosedAt) return { ok: true, alreadyClosed: true, closedAt: assignment.platePreparationClosedAt };
 
       const lines = assignment.vehicleAssignments.map((v) => v.workOrderVehicle).filter((l) => l.status !== 'CANCELLED' && l.status !== 'COMPLETED');
-      const missing = lines.filter((l) => l.platePreparationStatus !== 'FOUND');
-      if (missing.length) throw new ConflictException({ message: `Ainda faltam localizar ${missing.length} placa(s).`, plates: missing.map((l) => ({ plate: l.plate, vin: l.vehicle.vin, location: l.currentLocation, status: l.platePreparationStatus })) });
+      const unclassified = lines.filter((l) => l.platePreparationStatus === 'PENDING');
+      if (unclassified.length) throw new ConflictException({ message: 'Marque cada placa como encontrada ou pendente/não localizada antes de concluir a separação.', plates: unclassified.map((l) => ({ plate: l.plate, vin: l.vehicle.vin, location: l.currentLocation, status: l.platePreparationStatus })) });
 
       const closedAt = new Date();
       await tx.operatorAssignment.update({ where: { id: assignment.id }, data: { platePreparationClosedAt: closedAt } });
-      await this.audit.log({ userId: user.id, action: 'PLATE_PREPARATION_CLOSED', entity: 'OperatorAssignment', entityId: assignment.id, newData: { workOrderId: assignment.workOrderId, category: assignment.category, batchNumber: assignment.batchNumber, total: lines.length, closedAt } }, tx);
+      await this.audit.log({ userId: user.id, action: 'PLATE_PREPARATION_CLOSED', entity: 'OperatorAssignment', entityId: assignment.id, newData: { workOrderId: assignment.workOrderId, category: assignment.category, batchNumber: assignment.batchNumber, total: lines.length, found: lines.filter((l) => l.platePreparationStatus === 'FOUND').length, notFound: lines.filter((l) => l.platePreparationStatus === 'NOT_FOUND').length, closedAt } }, tx);
       return { ok: true, closedAt };
     });
   }

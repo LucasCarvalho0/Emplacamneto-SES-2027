@@ -95,12 +95,12 @@ export default function WorkOrderDetail() {
             <p><b>{wo.completedCount} emplacado(s)</b> permanecerão na OS e no histórico.</p>
             <p className="mt-1"><b>{wo.pendingCount} não concluído(s)</b>{wo.inProgressCount ? `, incluindo ${wo.inProgressCount} em andamento,` : ''} serão retirados da OS e poderão entrar em uma nova importação.</p>
           </div>
-          <label className="block text-sm font-semibold text-slate-800" htmlFor="work-order-close-reason">Justificativa obrigatória</label>
-          <textarea id="work-order-close-reason" autoFocus required minLength={3} maxLength={1000} value={closeReason} onChange={(event) => setCloseReason(event.target.value)} placeholder="Ex.: chuva impediu a conclusão do serviço." className="min-h-28 w-full rounded-xl border border-slate-300 px-3 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-brand" />
+          <label className="block text-sm font-semibold text-slate-800" htmlFor="work-order-close-reason">Justificativa (opcional)</label>
+          <textarea id="work-order-close-reason" autoFocus maxLength={1000} value={closeReason} onChange={(event) => setCloseReason(event.target.value)} placeholder="Se quiser, informe o motivo do encerramento." className="min-h-28 w-full rounded-xl border border-slate-300 px-3 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-brand" />
           <ErrorNote error={closeOrder.error} />
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button type="button" variant="outline" disabled={closeOrder.isPending} onClick={() => setClosing(false)}>Voltar</Button>
-            <Button type="button" variant="danger" disabled={closeOrder.isPending || closeReason.trim().length < 3} onClick={() => closeOrder.mutate()}>{closeOrder.isPending ? 'Encerrando OS…' : 'Confirmar encerramento'}</Button>
+            <Button type="button" variant="danger" disabled={closeOrder.isPending} onClick={() => closeOrder.mutate()}>{closeOrder.isPending ? 'Encerrando OS…' : 'Confirmar encerramento'}</Button>
           </div>
         </div>
       </div>}
