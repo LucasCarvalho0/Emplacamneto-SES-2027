@@ -126,7 +126,7 @@ export class UsersService {
   async history(id: string) {
     const [services, closures] = await Promise.all([
       this.prisma.vehicleService.findMany({
-        where: { operatorId: id }, orderBy: { startedAt: 'desc' }, take: 200,
+        where: { operatorId: id }, orderBy: { startedAt: 'desc' },
         include: { workOrderVehicle: { include: { vehicle: true, workOrder: { select: { code: true } } } } },
       }),
       this.prisma.serviceClosure.findMany({ where: { operatorId: id }, orderBy: { closedAt: 'desc' }, include: { workOrder: { select: { code: true } } } }),
