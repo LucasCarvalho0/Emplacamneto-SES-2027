@@ -347,7 +347,8 @@ async function handler(request: NextRequest) {
       return NextResponse.json({ statusCode: 503, message: 'O banco precisa receber a atualização do sistema. Aplique as migrations pendentes e reinicie o servidor.' }, { status: 503 });
     }
     if (['P1001', 'P1002', 'P1008', 'P1017', 'P2024'].includes(prismaErrorCode) || error?.name === 'PrismaClientInitializationError') {
-      console.error('Database unavailable', { name: error?.name, code: prismaErrorCode, message: String(error?.message ?? '').split('\n')[0] });
+      const urlHost = (value?: string) => { try { return value ? new URL(value).host : null; } catch { return value ? 'invalid-url' : null; } };
+      console.error('Database unavailable', { name: error?.name, code: prismaErrorCode, message: String(error?.message ?? '').split('\n')[0], keys: Object.getOwnPropertyNames(error), pooledHost: urlHost(process.env.DATABASE_URL_POOLED), directHost: urlHost(process.env.DATABASE_URL_DIRECT), stack: String(error?.stack ?? '').split('\n').slice(0, 5) });
       return NextResponse.json({ statusCode: 503, message: 'Banco de dados temporariamente indisponivel. Tente novamente em instantes.' }, { status: 503, headers: { 'Retry-After': '2' } });
     }
     console.error('Next API error', error);
