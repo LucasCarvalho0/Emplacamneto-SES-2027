@@ -11,7 +11,7 @@ import { ChevronDown, ChevronRight, Clock3 } from 'lucide-react';
 const hourFormatter = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
 
 export default function TrackingPage() {
-  const q = useQuery({ queryKey: ['tracking'], queryFn: () => api<any[]>('/dashboard/tracking'), refetchInterval: 8_000 });
+  const q = useQuery({ queryKey: ['tracking'], queryFn: () => api<any[]>('/dashboard/tracking'), refetchInterval: 30_000, refetchIntervalInBackground: false });
   const [expandedAssignment, setExpandedAssignment] = useState<string | null>(null);
   return (
     <>

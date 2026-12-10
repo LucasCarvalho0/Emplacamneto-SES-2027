@@ -8,7 +8,7 @@ import { PageTitle, ErrorNote } from '@/components/page-title';
 interface Data { totalImported: number; pending: number; distributed: number; inProgress: number; completed: number; outOfSlot: number; activeOperators: number; openWorkOrders: number; closedWorkOrders: number; dailyCompleted: { day: string; total: number }[]; todayByOperator: { name: string; total: number }[] }
 
 export default function Dashboard() {
-  const q = useQuery({ queryKey: ['dashboard'], queryFn: () => api<Data>('/dashboard'), refetchInterval: 15_000 });
+  const q = useQuery({ queryKey: ['dashboard'], queryFn: () => api<Data>('/dashboard'), refetchInterval: 30_000, refetchIntervalInBackground: false });
   const d = q.data;
   const cards: [string, number | undefined][] = d ? [
     ['Veículos importados (OS abertas)', d.totalImported], ['Pendentes', d.pending], ['Distribuídos', d.distributed], ['Em andamento', d.inProgress],

@@ -17,7 +17,7 @@ import { ErrorNote, PageTitle } from '@/components/page-title';
 export default function WorkOrderDetail() {
   const { id } = useParams<{ id: string }>();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['work-order', id], queryFn: () => api<any>(`/work-orders/${id}`), refetchInterval: 15_000 });
+  const q = useQuery({ queryKey: ['work-order', id], queryFn: () => api<any>(`/work-orders/${id}`), refetchInterval: 30_000, refetchIntervalInBackground: false });
   const [edit, setEdit] = useState<{ id: string; loc: string; reason: string } | null>(null);
   const [closing, setClosing] = useState(false);
   const [closeReason, setCloseReason] = useState('');
