@@ -3,9 +3,310 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL_POOLED")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL_POOLED")
   directUrl = env("DATABASE_URL_DIRECT")
+}
+
+/// Conta de acesso + dados do colaborador (Employee e User fundidos para evitar redundância).
+model User {
+  id                  String                @id @default(cuid())
+  name                String
+  role                Role
+  email               String?               @unique
+  registrationNumber  String?               @unique
+  passwordHash        String
+  active              Boolean               @default(true)
+  failedLogins        Int                   @default(0)
+  lockedUntil         DateTime?
+  lastLoginAt         DateTime?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+  shift               WorkShift?
+  auditLogs           AuditLog[]
+  importBatches       ImportBatch[]
+  locationChanges     LocationHistory[]
+  assignmentsMade     OperatorAssignment[]  @relation("AssignmentAssigner")
+  operatorAssignments OperatorAssignment[]  @relation("AssignmentOperator")
+  occurrences         OutOfSlotOccurrence[] @relation("OccurrenceReporter")
+  occurrencesResolved OutOfSlotOccurrence[] @relation("OccurrenceResolver")
+  scanEvents          ScanEvent[]
+  closures            ServiceClosure[]
+  sessions            Session[]
+  services            VehicleService[]
+  workOrdersClosed    WorkOrder[]           @relation("WorkOrderCloser")
+  workOrders          WorkOrder[]
+  platePreparations   WorkOrderVehicle[]    @relation("PlatePreparationChecker")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model WorkOrder {
+  id             String                @id @default(cuid())
+  code           String                @unique
+  sourceFileName String
+  sourceFileHash String
+  serviceDate    DateTime              @db.Date
+  status         WorkOrderStatus       @default(OPEN)
+  importedById   String?
+  importedAt     DateTime              @default(now())
+  closedAt       DateTime?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  closeReason    String?               @db.VarChar(1000)
+  closedById     String?
+  importBatch    ImportBatch?
+  assignments    OperatorAssignment[]
+  occurrences    OutOfSlotOccurrence[]
+  closures       ServiceClosure[]
+  closedBy       User?                 @relation("WorkOrderCloser", fields: [closedById], references: [id])
+  importedBy     User?                 @relation(fields: [importedById], references: [id])
+  vehicles       WorkOrderVehicle[]
+
+  @@index([status])
+  @@index([serviceDate])
+  @@index([closedById])
+}
+
+/// Veículo físico (identidade = chassi). Dados específicos da OS ficam em WorkOrderVehicle.
+model Vehicle {
+  id          String                @id @default(cuid())
+  vin         String                @unique
+  model       String
+  color       String
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+  occurrences OutOfSlotOccurrence[]
+  orderLines  WorkOrderVehicle[]
+}
+
+/// Linha da OS: o par chassi/placa é gravado aqui e NUNCA editado pelo operador.
+model WorkOrderVehicle {
+  id                     String                 @id @default(cuid())
+  workOrderId            String
+  vehicleId              String
+  plate                  String
+  client                 String
+  document               String
+  keysQty                Int?
+  category               Category
+  originalLocation       String
+  currentLocation        String
+  status                 VehicleStatus          @default(PENDING)
+  sequence               Int
+  sourceSheet            String
+  sourceRow              Int
+  rawData                Json
+  version                Int                    @default(0)
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
+  platePreparationStatus PlatePreparationStatus @default(PENDING)
+  platePreparedAt        DateTime?
+  platePreparedById      String?
+  locations              LocationHistory[]
+  occurrences            OutOfSlotOccurrence[]
+  assignments            VehicleAssignment[]
+  service                VehicleService?
+  platePreparedBy        User?                  @relation("PlatePreparationChecker", fields: [platePreparedById], references: [id])
+  vehicle                Vehicle                @relation(fields: [vehicleId], references: [id])
+  workOrder              WorkOrder              @relation(fields: [workOrderId], references: [id])
+
+  @@unique([workOrderId, vehicleId])
+  @@unique([workOrderId, plate])
+  @@index([vehicleId])
+  @@index([plate])
+  @@index([workOrderId, status])
+  @@index([workOrderId, category])
+  @@index([workOrderId, platePreparationStatus])
+}
+
+model OperatorAssignment {
+  id                       String              @id @default(cuid())
+  workOrderId              String
+  operatorId               String?
+  category                 Category
+  assignedById             String?
+  assignedAt               DateTime            @default(now())
+  status                   AssignmentStatus    @default(ACTIVE)
+  platePreparationClosedAt DateTime?
+  batchNumber              Int                 @default(1)
+  assignedBy               User?               @relation("AssignmentAssigner", fields: [assignedById], references: [id])
+  operator                 User?               @relation("AssignmentOperator", fields: [operatorId], references: [id])
+  workOrder                WorkOrder           @relation(fields: [workOrderId], references: [id])
+  closure                  ServiceClosure?
+  vehicleAssignments       VehicleAssignment[]
+
+  @@unique([workOrderId, operatorId, category, batchNumber], map: "OperatorAssignment_workOrderId_operatorId_category_batchNumber_")
+  @@index([operatorId, status])
+}
+
+model VehicleAssignment {
+  id                   String                  @id @default(cuid())
+  workOrderVehicleId   String
+  operatorAssignmentId String
+  status               VehicleAssignmentStatus @default(ACTIVE)
+  assignedAt           DateTime                @default(now())
+  replacedAt           DateTime?
+  reason               String?
+  operatorAssignment   OperatorAssignment      @relation(fields: [operatorAssignmentId], references: [id])
+  workOrderVehicle     WorkOrderVehicle        @relation(fields: [workOrderVehicleId], references: [id])
+
+  @@index([workOrderVehicleId, status])
+  @@index([operatorAssignmentId, status])
+}
+
+model VehicleService {
+  id                 String           @id @default(cuid())
+  workOrderVehicleId String           @unique
+  operatorId         String?
+  status             ServiceStatus    @default(IN_PROGRESS)
+  startedAt          DateTime
+  secondReadAt       DateTime?
+  completedAt        DateTime?
+  durationSeconds    Int?
+  createdAt          DateTime         @default(now())
+  scanEvents         ScanEvent[]
+  operator           User?            @relation(fields: [operatorId], references: [id])
+  workOrderVehicle   WorkOrderVehicle @relation(fields: [workOrderVehicleId], references: [id])
+
+  @@index([operatorId, completedAt])
+}
+
+/// Registro append-only de leituras (trigger bloqueia UPDATE/DELETE).
+model ScanEvent {
+  id                 String          @id @default(cuid())
+  vehicleServiceId   String?
+  workOrderVehicleId String?
+  vinRead            String
+  operatorId         String?
+  eventType          ScanEventType
+  result             String
+  message            String?
+  operationId        String?
+  responseJson       Json?
+  deviceIdentifier   String?
+  occurredAt         DateTime        @default(now())
+  operator           User?           @relation(fields: [operatorId], references: [id])
+  vehicleService     VehicleService? @relation(fields: [vehicleServiceId], references: [id])
+
+  @@unique([operatorId, operationId])
+  @@index([vinRead])
+  @@index([workOrderVehicleId])
+}
+
+model OutOfSlotOccurrence {
+  id                 String           @id @default(cuid())
+  workOrderVehicleId String
+  vehicleId          String
+  workOrderId        String
+  operatorId         String?
+  originalLocation   String
+  reason             String?
+  status             OccurrenceStatus @default(OPEN)
+  reportedAt         DateTime         @default(now())
+  newLocation        String?
+  adminNote          String?
+  resolvedAt         DateTime?
+  resolvedById       String?
+  operator           User?            @relation("OccurrenceReporter", fields: [operatorId], references: [id])
+  resolvedBy         User?            @relation("OccurrenceResolver", fields: [resolvedById], references: [id])
+  vehicle            Vehicle          @relation(fields: [vehicleId], references: [id])
+  workOrder          WorkOrder        @relation(fields: [workOrderId], references: [id])
+  workOrderVehicle   WorkOrderVehicle @relation(fields: [workOrderVehicleId], references: [id])
+
+  @@index([status])
+  @@index([workOrderVehicleId])
+}
+
+model LocationHistory {
+  id                 String           @id @default(cuid())
+  workOrderVehicleId String
+  previousLocation   String
+  newLocation        String
+  changedById        String?
+  changedAt          DateTime         @default(now())
+  reason             String
+  changedBy          User?            @relation(fields: [changedById], references: [id])
+  workOrderVehicle   WorkOrderVehicle @relation(fields: [workOrderVehicleId], references: [id])
+
+  @@index([workOrderVehicleId])
+}
+
+/// Encerramento consolidado e imutável (trigger bloqueia UPDATE/DELETE).
+model ServiceClosure {
+  id                   String             @id @default(cuid())
+  operatorAssignmentId String             @unique
+  workOrderId          String
+  operatorId           String?
+  category             Category
+  totalAssigned        Int
+  totalCompleted       Int
+  firstStartedAt       DateTime?
+  closedAt             DateTime           @default(now())
+  durationSeconds      Int
+  closeReason          String?            @db.VarChar(1000)
+  operatorAssignment   OperatorAssignment @relation(fields: [operatorAssignmentId], references: [id])
+  operator             User?              @relation(fields: [operatorId], references: [id])
+  workOrder            WorkOrder          @relation(fields: [workOrderId], references: [id])
+
+  @@index([workOrderId])
+  @@index([operatorId])
+}
+
+model ImportBatch {
+  id             String       @id @default(cuid())
+  fileName       String
+  fileHash       String
+  fileBytes      Bytes
+  status         ImportStatus @default(PREVIEW)
+  stats          Json
+  parsedRows     Json
+  issues         Json
+  unknownHeaders Json
+  createdById    String?
+  createdAt      DateTime     @default(now())
+  confirmedAt    DateTime?
+  workOrderId    String?      @unique
+  createdBy      User?        @relation(fields: [createdById], references: [id])
+  workOrder      WorkOrder?   @relation(fields: [workOrderId], references: [id])
+
+  @@index([fileHash])
+}
+
+model LocationRule {
+  id          String  @id @default(cuid())
+  pattern     String
+  zone        Zone
+  priority    Int
+  description String?
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  userId       String?
+  action       String
+  entity       String
+  entityId     String?
+  previousData Json?
+  newData      Json?
+  createdAt    DateTime @default(now())
+  user         User?    @relation(fields: [userId], references: [id])
+
+  @@index([entity, entityId])
+  @@index([userId])
+  @@index([createdAt])
 }
 
 enum Role {
@@ -85,310 +386,4 @@ enum PlatePreparationStatus {
   PENDING
   FOUND
   NOT_FOUND
-}
-
-/// Conta de acesso + dados do colaborador (Employee e User fundidos para evitar redundância).
-model User {
-  id                 String    @id @default(cuid())
-  name               String
-  role               Role
-  shift              WorkShift?
-  email              String?   @unique
-  registrationNumber String?   @unique
-  passwordHash       String
-  active             Boolean   @default(true)
-  failedLogins       Int       @default(0)
-  lockedUntil        DateTime?
-  lastLoginAt        DateTime?
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
-
-  sessions            Session[]
-  operatorAssignments OperatorAssignment[] @relation("AssignmentOperator")
-  assignmentsMade     OperatorAssignment[] @relation("AssignmentAssigner")
-  services            VehicleService[]
-  scanEvents          ScanEvent[]
-  occurrences         OutOfSlotOccurrence[] @relation("OccurrenceReporter")
-  occurrencesResolved OutOfSlotOccurrence[] @relation("OccurrenceResolver")
-  closures            ServiceClosure[]
-  auditLogs           AuditLog[]
-  importBatches       ImportBatch[]
-  workOrders          WorkOrder[]
-  workOrdersClosed    WorkOrder[] @relation("WorkOrderCloser")
-  locationChanges     LocationHistory[]
-  platePreparations   WorkOrderVehicle[] @relation("PlatePreparationChecker")
-}
-
-model Session {
-  id        String   @id @default(cuid())
-  tokenHash String   @unique
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  expiresAt DateTime
-  ip        String?
-  userAgent String?
-  createdAt DateTime @default(now())
-
-  @@index([userId])
-  @@index([expiresAt])
-}
-
-model WorkOrder {
-  id             String          @id @default(cuid())
-  code           String          @unique
-  sourceFileName String
-  sourceFileHash String
-  serviceDate    DateTime        @db.Date
-  status         WorkOrderStatus @default(OPEN)
-  importedById   String?
-  importedBy     User?           @relation(fields: [importedById], references: [id], onDelete: SetNull)
-  importedAt     DateTime        @default(now())
-  closedAt       DateTime?
-  closeReason    String?         @db.VarChar(1000)
-  closedById     String?
-  closedBy       User?           @relation("WorkOrderCloser", fields: [closedById], references: [id], onDelete: SetNull)
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
-
-  vehicles    WorkOrderVehicle[]
-  assignments OperatorAssignment[]
-  occurrences OutOfSlotOccurrence[]
-  closures    ServiceClosure[]
-  importBatch ImportBatch?
-
-  @@index([status])
-  @@index([serviceDate])
-}
-
-/// Veículo físico (identidade = chassi). Dados específicos da OS ficam em WorkOrderVehicle.
-model Vehicle {
-  id        String   @id @default(cuid())
-  vin       String   @unique
-  model     String
-  color     String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  orderLines WorkOrderVehicle[]
-  occurrences OutOfSlotOccurrence[]
-}
-
-/// Linha da OS: o par chassi/placa é gravado aqui e NUNCA editado pelo operador.
-model WorkOrderVehicle {
-  id               String        @id @default(cuid())
-  workOrderId      String
-  workOrder        WorkOrder     @relation(fields: [workOrderId], references: [id])
-  vehicleId        String
-  vehicle          Vehicle       @relation(fields: [vehicleId], references: [id])
-  plate            String
-  client           String
-  document         String
-  keysQty          Int?
-  category         Category
-  originalLocation String
-  currentLocation  String
-  status           VehicleStatus @default(PENDING)
-  platePreparationStatus PlatePreparationStatus @default(PENDING)
-  platePreparedAt  DateTime?
-  platePreparedById String?
-  platePreparedBy  User? @relation("PlatePreparationChecker", fields: [platePreparedById], references: [id], onDelete: SetNull)
-  sequence         Int
-  sourceSheet      String
-  sourceRow        Int
-  rawData          Json
-  version          Int           @default(0)
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
-
-  assignments VehicleAssignment[]
-  service     VehicleService?
-  occurrences OutOfSlotOccurrence[]
-  locations   LocationHistory[]
-
-  @@unique([workOrderId, vehicleId])
-  @@unique([workOrderId, plate])
-  @@index([vehicleId])
-  @@index([plate])
-  @@index([workOrderId, status])
-  @@index([workOrderId, category])
-  @@index([workOrderId, platePreparationStatus])
-}
-
-model OperatorAssignment {
-  id           String           @id @default(cuid())
-  workOrderId  String
-  workOrder    WorkOrder        @relation(fields: [workOrderId], references: [id])
-  operatorId   String?
-  operator     User?            @relation("AssignmentOperator", fields: [operatorId], references: [id], onDelete: SetNull)
-  category     Category
-  batchNumber  Int              @default(1)
-  assignedById String?
-  assignedBy   User?            @relation("AssignmentAssigner", fields: [assignedById], references: [id], onDelete: SetNull)
-  assignedAt   DateTime         @default(now())
-  status       AssignmentStatus @default(ACTIVE)
-  platePreparationClosedAt DateTime?
-
-  vehicleAssignments VehicleAssignment[]
-  closure            ServiceClosure?
-
-  @@unique([workOrderId, operatorId, category, batchNumber])
-  @@index([operatorId, status])
-}
-
-model VehicleAssignment {
-  id                   String                  @id @default(cuid())
-  workOrderVehicleId   String
-  workOrderVehicle     WorkOrderVehicle        @relation(fields: [workOrderVehicleId], references: [id])
-  operatorAssignmentId String
-  operatorAssignment   OperatorAssignment      @relation(fields: [operatorAssignmentId], references: [id])
-  status               VehicleAssignmentStatus @default(ACTIVE)
-  assignedAt           DateTime                @default(now())
-  replacedAt           DateTime?
-  reason               String?
-
-  @@index([workOrderVehicleId, status])
-  @@index([operatorAssignmentId, status])
-}
-
-model VehicleService {
-  id                 String           @id @default(cuid())
-  workOrderVehicleId String           @unique
-  workOrderVehicle   WorkOrderVehicle @relation(fields: [workOrderVehicleId], references: [id])
-  operatorId         String?
-  operator           User?            @relation(fields: [operatorId], references: [id], onDelete: SetNull)
-  status             ServiceStatus    @default(IN_PROGRESS)
-  startedAt          DateTime
-  secondReadAt       DateTime?
-  completedAt        DateTime?
-  durationSeconds    Int?
-  createdAt          DateTime         @default(now())
-
-  scanEvents ScanEvent[]
-
-  @@index([operatorId, completedAt])
-}
-
-/// Registro append-only de leituras (trigger bloqueia UPDATE/DELETE).
-model ScanEvent {
-  id                 String          @id @default(cuid())
-  vehicleServiceId   String?
-  vehicleService     VehicleService? @relation(fields: [vehicleServiceId], references: [id])
-  workOrderVehicleId String?
-  vinRead            String
-  operatorId         String?
-  operator           User?           @relation(fields: [operatorId], references: [id], onDelete: SetNull)
-  eventType          ScanEventType
-  result             String
-  message            String?
-  operationId        String?
-  responseJson       Json?
-  deviceIdentifier   String?
-  occurredAt         DateTime        @default(now())
-
-  @@unique([operatorId, operationId])
-  @@index([vinRead])
-  @@index([workOrderVehicleId])
-}
-
-model OutOfSlotOccurrence {
-  id                 String           @id @default(cuid())
-  workOrderVehicleId String
-  workOrderVehicle   WorkOrderVehicle @relation(fields: [workOrderVehicleId], references: [id])
-  vehicleId          String
-  vehicle            Vehicle          @relation(fields: [vehicleId], references: [id])
-  workOrderId        String
-  workOrder          WorkOrder        @relation(fields: [workOrderId], references: [id])
-  operatorId         String?
-  operator           User?            @relation("OccurrenceReporter", fields: [operatorId], references: [id], onDelete: SetNull)
-  originalLocation   String
-  reason             String?
-  status             OccurrenceStatus @default(OPEN)
-  reportedAt         DateTime         @default(now())
-  newLocation        String?
-  adminNote          String?
-  resolvedAt         DateTime?
-  resolvedById       String?
-  resolvedBy         User?            @relation("OccurrenceResolver", fields: [resolvedById], references: [id])
-
-  @@index([status])
-  @@index([workOrderVehicleId])
-}
-
-model LocationHistory {
-  id                 String           @id @default(cuid())
-  workOrderVehicleId String
-  workOrderVehicle   WorkOrderVehicle @relation(fields: [workOrderVehicleId], references: [id])
-  previousLocation   String
-  newLocation        String
-  changedById        String?
-  changedBy          User?            @relation(fields: [changedById], references: [id], onDelete: SetNull)
-  changedAt          DateTime         @default(now())
-  reason             String
-
-  @@index([workOrderVehicleId])
-}
-
-/// Encerramento consolidado e imutável (trigger bloqueia UPDATE/DELETE).
-model ServiceClosure {
-  id                   String             @id @default(cuid())
-  operatorAssignmentId String             @unique
-  operatorAssignment   OperatorAssignment @relation(fields: [operatorAssignmentId], references: [id])
-  workOrderId          String
-  workOrder            WorkOrder          @relation(fields: [workOrderId], references: [id])
-  operatorId           String?
-  operator             User?              @relation(fields: [operatorId], references: [id], onDelete: SetNull)
-  category             Category
-  totalAssigned        Int
-  totalCompleted       Int
-  closeReason          String?            @db.VarChar(1000)
-  firstStartedAt       DateTime?
-  closedAt             DateTime           @default(now())
-  durationSeconds      Int
-
-  @@index([workOrderId])
-  @@index([operatorId])
-}
-
-model ImportBatch {
-  id           String       @id @default(cuid())
-  fileName     String
-  fileHash     String
-  fileBytes    Bytes
-  status       ImportStatus @default(PREVIEW)
-  stats        Json
-  parsedRows   Json
-  issues       Json
-  unknownHeaders Json
-  createdById  String?
-  createdBy    User?        @relation(fields: [createdById], references: [id], onDelete: SetNull)
-  createdAt    DateTime     @default(now())
-  confirmedAt  DateTime?
-  workOrderId  String?      @unique
-  workOrder    WorkOrder?   @relation(fields: [workOrderId], references: [id])
-
-  @@index([fileHash])
-}
-
-model LocationRule {
-  id          String  @id @default(cuid())
-  pattern     String
-  zone        Zone
-  priority    Int
-  description String?
-}
-
-model AuditLog {
-  id           String   @id @default(cuid())
-  userId       String?
-  user         User?    @relation(fields: [userId], references: [id])
-  action       String
-  entity       String
-  entityId     String?
-  previousData Json?
-  newData      Json?
-  createdAt    DateTime @default(now())
-
-  @@index([entity, entityId])
-  @@index([userId])
-  @@index([createdAt])
 }
